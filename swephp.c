@@ -20,6 +20,15 @@
 
 #include "swephexp.h"
 
+/* Compatibility with PHP 8.6 and later. */
+#ifndef WRONG_PARAM_COUNT
+#define WRONG_PARAM_COUNT \
+    do { \
+        zend_wrong_param_count(); \
+        RETURN_THROWS(); \
+    } while (0)
+#endif
+
 #define SWEPH_EXTENSION_VERSION "2.0 Rev: 29"
 
 #if PHP_MAJOR_VERSION < 8
