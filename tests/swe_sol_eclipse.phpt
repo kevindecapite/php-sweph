@@ -21,8 +21,8 @@ var_dump(is_array($result['tret']));
 var_dump(count($result['tret']));
 var_dump(array_map('is_float', $result['tret']));
 
-echo "swe_sol_eclipse_when_glob(-1000000, SEFLG_SWIEPH, 0, 0) - with error\n";
-$result = swe_sol_eclipse_when_glob(-1000000, SEFLG_SWIEPH, 0, 0);
+echo "swe_sol_eclipse_when_glob(-4000000, SEFLG_SWIEPH, 0, 0) - with error\n";
+$result = swe_sol_eclipse_when_glob(-4000000, SEFLG_SWIEPH, 0, 0);
 var_dump(is_int($result['retflag']));
 var_dump(is_string($result['serr']));
 
@@ -53,7 +53,7 @@ var_dump(array_map('is_float', $result['attr']));
 
 # Test set 4.
 echo "swe_sol_eclipse_how(2454466.5, SEFLG_SWIEPH, $geo[0], $geo[1], $geo[2])\n";
-$return = swe_sol_eclipse_how(2454466.5, SEFLG_SWIEPH, $geo[0], $geo[1], $geo[2]);
+$result = swe_sol_eclipse_how(2454466.5, SEFLG_SWIEPH, $geo[0], $geo[1], $geo[2]);
 var_dump(is_int($result['retflag']));
 var_dump(!isset($result['serr']));
 var_dump(is_array($result['attr']));
@@ -89,7 +89,7 @@ array(10) {
   [9]=>
   bool(true)
 }
-swe_sol_eclipse_when_glob(-1000000, SEFLG_SWIEPH, 0, 0) - with error
+swe_sol_eclipse_when_glob(-4000000, SEFLG_SWIEPH, 0, 0) - with error
 bool(true)
 bool(true)
 swe_sol_eclipse_where(2454466.5, SEFLG_SWIEPH)
@@ -198,8 +198,8 @@ swe_sol_eclipse_how(2454466.5, SEFLG_SWIEPH, -153.1, -65, 0)
 bool(true)
 bool(true)
 bool(true)
-int(11)
-array(11) {
+int(20)
+array(20) {
   [0]=>
   bool(true)
   [1]=>
@@ -221,5 +221,23 @@ array(11) {
   [9]=>
   bool(true)
   [10]=>
+  bool(true)
+  [11]=>
+  bool(true)
+  [12]=>
+  bool(true)
+  [13]=>
+  bool(true)
+  [14]=>
+  bool(true)
+  [15]=>
+  bool(true)
+  [16]=>
+  bool(true)
+  [17]=>
+  bool(true)
+  [18]=>
+  bool(true)
+  [19]=>
   bool(true)
 }

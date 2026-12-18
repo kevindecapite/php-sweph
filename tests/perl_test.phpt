@@ -90,10 +90,10 @@ array(1) {
   float(63.828)
 }
 swe_pheno(2415020.5, 3, SEFLG_MOSEPH), like perl line 246
-Venus	retflag = 4 100
+Venus	retflag = 2 10
 array(2) {
   ["retflag"]=>
-  int(4)
+  int(2)
   ["attr"]=>
   array(6) {
     [0]=>
@@ -119,28 +119,28 @@ array(3) {
   ["geopos"]=>
   array(2) {
     [0]=>
-    float(-132.448226)
+    float(-132.448163)
     [1]=>
-    float(-3.224077)
+    float(-3.224229)
   }
   ["attr"]=>
   array(8) {
     [0]=>
-    float(86.757446)
+    float(86.760292)
     [1]=>
-    float(172.526683)
+    float(172.381754)
     [2]=>
-    float(29765.456543)
+    float(29765.454296)
     [3]=>
-    float(-3461.913794)
+    float(-3458.988835)
     [4]=>
-    float(336.205691)
+    float(336.205675)
     [5]=>
-    float(76.844797)
+    float(76.844961)
     [6]=>
-    float(76.848587)
+    float(76.848752)
     [7]=>
-    float(1.8E-5)
+    float(9.0E-6)
   }
 }
 swe_lun_occult_when_loc for Venus, like perl line 437
@@ -169,19 +169,19 @@ array(3) {
   ["attr"]=>
   array(10) {
     [0]=>
-    float(32.399)
+    float(32.486)
     [1]=>
-    float(106.892)
+    float(106.802)
     [2]=>
-    float(11426.043)
+    float(11425.935)
     [3]=>
-    float(-3452.982)
+    float(-3450.054)
     [4]=>
-    float(33.358)
+    float(33.361)
     [5]=>
-    float(11.69)
+    float(11.688)
     [6]=>
-    float(11.762)
+    float(11.761)
     [7]=>
     float(0.099)
     [8]=>

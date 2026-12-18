@@ -11,4 +11,4 @@ echo 'skip';
 var_dump(swe_version());
 ?>
 --EXPECT--
-string(7) "2.10.03"
+string(7) "3.02.00"

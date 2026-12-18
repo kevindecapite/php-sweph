@@ -68,7 +68,7 @@ array(9) {
   ["star"]=>
   string(40) "1234567890123456789012345678901234567890"
   ["serr"]=>
-  string(87) "error, swe_fixstar(): could not find star name 1234567890123456789012345678901234567890"
+  string(88) "error, swe_fixstar2(): could not find star name 1234567890123456789012345678901234567890"
   ["rc"]=>
   int(-1)
 }
@@ -110,7 +110,7 @@ array(9) {
   ["star"]=>
   string(40) "1234567890123456789012345678901234567890"
   ["serr"]=>
-  string(87) "error, swe_fixstar(): could not find star name 1234567890123456789012345678901234567890"
+  string(88) "error, swe_fixstar2(): could not find star name 1234567890123456789012345678901234567890"
   ["rc"]=>
   int(-1)
 }
@@ -119,7 +119,7 @@ array(3) {
   ["star"]=>
   string(40) "1234567890123456789012345678901234567890"
   ["serr"]=>
-  string(87) "error, swe_fixstar(): could not find star name 1234567890123456789012345678901234567890"
+  string(88) "error, swe_fixstar2(): could not find star name 1234567890123456789012345678901234567890"
   ["rc"]=>
   int(-1)
 }
