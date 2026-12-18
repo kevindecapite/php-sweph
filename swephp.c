@@ -1579,17 +1579,25 @@ PHP_FUNCTION(swe_close)
 
 =head1 function swe_set_ephe_path(path)
 
-Define the path where SE ephemeris files reside
+Configures the directory or search path for external ephemeris files.
+
+Swiss Ephemeris 3 includes built-in planetary ephemeris data
+covering approximately 1200 CE to 2400 CE.
+
+The SE_EPHE_PATH environment variable can override the configured path.
 
 =head3 Parameters
 
-    string      path        Single directory name or a list of directories, searched in sequence.
+    string|null    path    Optional ephemeris search path.
+                          Omit or pass null to use the default path.
 
-=head3 return (none)
+=head3 Return value
+
+    void
 
 =head3 C declaration
 
-void swe_set_ephe_path(char *path);
+    void swe_set_ephe_path(char *path);
 
 =cut
  }}} */
@@ -2043,36 +2051,36 @@ PHP_FUNCTION(swe_get_library_path)
 /* {{{ pod
 =pod
 
-=head1 function swe_get_current_file_data (ifno)
+=head1 function swe_get_current_file_data(ifno)
 
-This is a function mostly for debug purposes. It is also useful to find out the time range offered by
-an asteroid file. The function should only be used directly AFTER a successful call to swe_calc() or
-swe_fixstar.
+Returns metadata about an ephemeris file used by the last calculation.
 
-It delivers information about the last used file, depending on parameter ifno:
+Call this function after a successful astronomical calculation.
 
-  ifno = 0     planet file sepl_xxx, used for Sun .. Pluto, or jpl file
-  ifno = 1     moon file semo_xxx
-  ifno = 2     main asteroid file seas_xxx  if such an object was computed
-  ifno = 3     other asteroid or planetary moon file, if such object was computed
-  ifno = 4     star file
+=head3 Parameters
 
-=head3 Parameters 
-  
-    int		ifno
+    int    ifno    Ephemeris file index.
 
-=head3 return array
+    0    Planetary ephemeris file or JPL file.
+    1    Obsolete separate Moon file index.
+    2    Obsolete separate main asteroid file index.
+    3    Other asteroid or planetary moon file.
+    4    Fixed-star file.
 
-  ['path']		string
-  ['tfstart']	double
-  ['tfend']		double
-  ['denum']		int
+=head3 Return value
 
-  In case of error, NULL is returned.
+    ['path']       string    File path or built-in data filename.
+    ['tfstart']    float     Start Julian day of file coverage.
+    ['tfend']      float     End Julian day of file coverage.
+    ['denum']      int       Development Ephemeris number.
+
+Returns null if no metadata is available for the requested index
+or if the index is invalid.
 
 =head3 C declaration
 
- char * swe_get_current_file_data(int ifno, double *tfstart, double *tfend, int *denum);
+    const char *swe_get_current_file_data(int ifno, double *tfstart,
+        double *tfend, int *denum);
 
 =cut
 }}} */
@@ -2109,28 +2117,29 @@ PHP_FUNCTION(swe_get_current_file_data)
 /* {{{ pod
 =pod
 
-=head1 function swe_date_conversion (year, month, day, hour, cal_flag)
+=head1 function swe_date_conversion(year, month, day, hour, cal_flag)
 
-Converts a calendar date to julian day number tjd, with validity check for date.
-Parameter cal_flag is a character, j or g, and not the same as the constants SE_GREG_CAL and
-SE_JUL_CAL used in swe_juldate() and swe_revjul()
+Converts a calendar date to a Julian day number and validates the date.
+
+Unlike swe_julday() and swe_revjul(), this function uses a string
+calendar identifier rather than an integer calendar constant.
 
 =head3 Parameters
 
-  int		year
-  int		month		(1..12)
-  int		day			(1..31)
-  double	hour		UT (0.0 .. 23.99999) clock time as double
-  string	'j' or 'g' or string beginning with one of these letters
+    int       year
+    int       month       1 to 12.
+    int       day         1 to 31.
+    float     hour        Decimal hours in Universal Time.
+    string    cal_flag    'g' for Gregorian, 'j' for Julian calendar.
 
-=head3 return value
-  
-  double|null    converted tjd, or in case of illegal input date, NULL.
+=head3 Return value
+
+    float|null    Julian day number, or null for an invalid date.
 
 =head3 C declaration
 
-  int swe_date_conversion( int y , int m , int d , double utime, char c, double *tjd);
-
+    int swe_date_conversion(int y, int m, int d,
+        double utime, char c, double *tjd);
 
 =cut
  }}} */
@@ -2174,11 +2183,15 @@ Converts a calendar date to julian day number tjd, no validity check for date.
   int		month		(1..12)
   int		day			(1..31)
   double	hour		UT (0.0 .. 23.99999) clock time as double
-  int		gregflag	SE_GREG_CAL (==1, default) or SE_JUL_CAL (==0)
+  int|null    gregflag    SE_GREG_CAL (1) or SE_JUL_CAL (0).
 
 =head3 return value
   
   double    converted tjd
+
+For historical PHP compatibility, an omitted calendar parameter
+uses the Gregorian calendar, while explicit null uses the
+Julian calendar.
 
 =head3 C declaration
 
@@ -2219,7 +2232,7 @@ Converts julian day number to calendar date
 =head3 Parameters
 
   double	jd		julian day number
-  int		gregflag	SE_GREG_CAL (==1, default) or SE_JUL_CAL (==0)
+  int|null    gregflag    SE_GREG_CAL (1) or SE_JUL_CAL (0).
 
 =head3 return array
 
@@ -2231,6 +2244,10 @@ Converts julian day number to calendar date
   ['imin']		int
   ['isec']		int
   ['dsec']		double
+
+For historical PHP compatibility, an omitted calendar parameter
+uses the Gregorian calendar, while explicit null uses the
+Julian calendar.
 
 =head3 C declaration
 
@@ -2537,6 +2554,8 @@ calculated house cusps for given date/time, location and house system
   ['ascmc']	array of 10 doubles
   ['rc']	int	return flag, < 0 in case of error
 
+An empty house-system identifier returns null.
+
 =head3 C declaration
 
   int swe_houses( double tjd_ut, double geolat, double geolon, int hsys, double *cusps, double *ascmc);
@@ -2606,6 +2625,8 @@ calculated house cusps for given date/time, location and house system
   ['cusps']	array of 13 or 37 doubles
   ['ascmc']	array of 10 doubles
   ['rc']	int	return flag, < 0 in case of error
+
+An empty house-system identifier returns null.
 
 =head3 C declaration
 
@@ -2679,6 +2700,8 @@ calculated house cusps for given date/time, location and house system
   ['ascmc_speed']	array of 10 doubles
   ['rc']			int	return flag, < 0 in case of error
   ['serr']			string
+
+An empty house-system identifier returns null.
 
 =head3 C declaration
 
@@ -2761,6 +2784,8 @@ calculated house cusps for given armc, latitude, obliquity and house system
   ['ascmc']	array of 10 doubles
   ['rc']	int	return flag, < 0 in case of error
 
+An empty house-system identifier returns null.
+
 =head3 C declaration
 
   int swe_houses_armc( double armc, double geolat, double eps, int hsys, double *cusps, double *ascmc);
@@ -2831,6 +2856,8 @@ calculated house cusps for given armc, latitude, obliquity and house system
   ['ascmc_speed']	array of 10 doubles
   ['rc']			int	return flag, < 0 in case of error
   ['serr']			string
+
+An empty house-system identifier returns null.
 
 =head3 C declaration
 
@@ -2916,6 +2943,8 @@ calculated house position of object for given armc, latitude, obliquity and hous
 
 	string		error message
 
+An empty house-system identifier returns null.
+
 =head3 C declaration
 
   double swe_house_pos(double armc, double geolat, double eps, int hsys, double *xpin, char *serr)
@@ -2968,6 +2997,8 @@ Get the name of a house system
 	string		name of house system
 
 	or fail if system unknown.
+
+An empty house-system identifier returns null.
 
 =head3 C declaration
 
@@ -4101,40 +4132,35 @@ PHP_FUNCTION(swe_refrac)
 
 =head1 function swe_refrac_extended(inalt, geoalt, atpress, attemp, lapse_rate, calc_flag)
 
-Transforms apparent to true altitude and vice-versa.
-
-This function was created thanks to and with the help of the
-archaeoastronomer Victor Reijs.
-
-It is more correct and more skilled than the old function swe_refrac():
- - it allows correct calculation of refraction for altitudes above sea > 0,
-   where the ideal horizon and planets that are visible may have a 
-   negative height. (for swe_refrac(), negative apparent heights do not 
-   exist!)
- - it allows to manipulate the refraction constant
+Converts apparent altitude to true altitude or vice versa,
+accounting for atmospheric refraction and observer altitude.
 
 =head3 Parameters
 
-  double	inalt		altitude of object in degrees 
-  double	geoalt      altitude of observer above sea level in meters 
-  double	atpress		atmospheric pressure (hectopascal)
-  double	attemp		atmospheric temperature °C
-  double	lapse_rate  (dT/dh) [deg K/m]
-  int       calc_flag   either SE_APP_TO_TRUE or  SE_TRUE_TO_APP
+    float    inalt       Input altitude in degrees.
+    float    geoalt      Observer altitude above sea level in metres.
+    float    atpress     Atmospheric pressure in hPa.
+    float    attemp      Atmospheric temperature in degrees Celsius.
+    float    lapse_rate  Temperature lapse rate in K/m.
+    int      calc_flag   SE_APP_TO_TRUE or SE_TRUE_TO_APP.
 
-=head3 return array
+=head3 Return array
 
-  ['rc']	int return code
-  [0..3]	 array of 4 doubles: 
-	[0] true altitude, if possible; otherwise input value
-	[1] apparent altitude, if possible; otherwise input value
-	[2] refraction
-	[3] dip of the horizon
+    ['rc']         int      Legacy integer conversion of the returned altitude.
+    ['retflag']    float    Full-precision altitude returned by the C function.
+    [0]            float    True altitude.
+    [1]            float    Apparent altitude.
+    [2]            float    Refraction.
+    [3]            float    Dip of the horizon.
 
+The legacy rc field is retained for PHP API compatibility.
+It is not an astronomical success or error flag.
 
 =head3 C declaration
 
-  double swe_refrac_extended(double inalt, double geoalt, double atpress, double attemp, double lapse_rate, int32 calc_flag, double *dret)
+    double swe_refrac_extended(double inalt, double geoalt,
+        double atpress, double attemp, double lapse_rate,
+        int32 calc_flag, double *dret);
 
 =cut
  }}} */
@@ -4543,7 +4569,7 @@ rise, set, and meridian transits of sun, moon, planets, and stars
 
   double        tjd_ut      
   int           ipl	        planet number
-  string        starname	(used instead of planet if not null or empty)
+  string|null    starname    Optional star name; null or empty uses ipl.
   int           epheflag
   int           rsmi        flag combination, defines what is computed
   double		geolon		longitude
@@ -4552,15 +4578,20 @@ rise, set, and meridian transits of sun, moon, planets, and stars
   double		atpress		atmospheric pressure
   double		attemp		atmospheric temperature
 
-=head3 return array
+=head3 Return array
 
-  [0..9]			array of 10 doubles
-  ['star']	        string, present only if starname was used in call parameters
-  ['rc']			int	return flag, < 0 in case of error
-  
-  in case of error
-  ['rc']			int	< 0 in case of error
-  ['serr']			string
+    ['rc']      int      Native return code.
+
+On success:
+
+    ['tret']    array    Event times, with the principal event at index 0.
+    ['star']    string   Returned star name, if applicable.
+
+On error (rc < 0):
+
+    ['serr']    string   Error message.
+
+A negative return code indicates that no valid event time is available.
 
 =head3 C declaration
 
@@ -4626,7 +4657,7 @@ rise, set, and meridian transits of sun, moon, planets, and stars
 
   double        tjd_ut      
   int           ipl	        planet number
-  string        starname	(used instead of planet if not null or empty)
+  string|null    starname    Optional star name; null or empty uses ipl.
   int           epheflag
   int           rsmi        flag combination, defines what is computed
   double		geolon		longitude
@@ -4636,15 +4667,20 @@ rise, set, and meridian transits of sun, moon, planets, and stars
   double		attemp		atmospheric temperature
   double		horhgt		height of horizon
 
-=head3 return array
+=head3 Return array
 
-  [0..9]			array of 10 doubles
-  ['star']	        string, present only if starname was used in call parameters
-  ['rc']			int	return flag, < 0 in case of error
-  
-  in case of error
-  ['rc']			int	< 0 in case of error
-  ['serr']			string
+    ['rc']      int      Native return code.
+
+On success:
+
+    ['tret']    array    Event times, with the principal event at index 0.
+    ['star']    string   Returned star name, if applicable.
+
+On error (rc < 0):
+
+    ['serr']    string   Error message.
+
+A negative return code indicates that no valid event time is available.
 
 =head3 C declaration
 
@@ -6074,6 +6110,8 @@ Centiseconds -> longitude or latitude string.
 =head3 return value
 
     string    Longitude/latitude value as string.
+
+An empty direction string returns null.
 
 =head3 C declaration
 
