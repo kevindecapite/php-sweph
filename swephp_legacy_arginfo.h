@@ -1,5 +1,5 @@
 /* This is a generated file, edit swephp.stub.php instead.
- * Stub hash: 6a823003b6b7538e5a6923cf83ecad51729c3b06 */
+ * Stub hash: e922ba94250e275fd94fcd3b21092d794b3ac65d */
 
 ZEND_BEGIN_ARG_INFO_EX(arginfo_swe_calc, 0, 0, 3)
 	ZEND_ARG_INFO(0, tjd_et)

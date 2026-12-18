@@ -1600,7 +1600,7 @@ PHP_FUNCTION(swe_set_ephe_path)
 
 	if(ZEND_NUM_ARGS() > 1) WRONG_PARAM_COUNT;
 
-	if (zend_parse_parameters(ZEND_NUM_ARGS(), "s!",
+	if (zend_parse_parameters(ZEND_NUM_ARGS(), "|s!",
 			&arg, &arg_len) == FAILURE) {
 		return;
 	}
@@ -2189,14 +2189,21 @@ Converts a calendar date to julian day number tjd, no validity check for date.
  }}} */
 PHP_FUNCTION(swe_julday)
 {
-	long year, month, day, gregflag = 1;
+	long year, month, day, gregflag = SE_GREG_CAL;
 	double hour;
+	zend_bool gregflag_is_null = 0;
 
 	if (ZEND_NUM_ARGS() < 4 || ZEND_NUM_ARGS() > 5) WRONG_PARAM_COUNT;
 
-	if (zend_parse_parameters(ZEND_NUM_ARGS(), "llld|l",
-			&year, &month, &day, &hour, &gregflag) == FAILURE) {
+	if (zend_parse_parameters(ZEND_NUM_ARGS(), "llld|l!",
+			&year, &month, &day, &hour,
+			&gregflag, &gregflag_is_null) == FAILURE) {
 		return;
+	}
+
+	/* Preserve historical PHP behavior for explicit null. */
+	if (gregflag_is_null) {
+		gregflag = SE_JUL_CAL;
 	}
 
 	RETURN_DOUBLE(swe_julday((int)year, (int)month, (int)day, hour, (int)gregflag));
@@ -2234,24 +2241,30 @@ Converts julian day number to calendar date
 PHP_FUNCTION(swe_revjul)
 {
 	int year, month, day, ihour, imin, isec;
-	long gregflag = 1;
+	long gregflag = SE_GREG_CAL;
 	double hour, jd, dmin, dsec;
-	
+	zend_bool gregflag_is_null = 0;
+
 	if (ZEND_NUM_ARGS() < 1 || ZEND_NUM_ARGS() > 2) WRONG_PARAM_COUNT;
 
-	if (zend_parse_parameters(ZEND_NUM_ARGS(), "d|l",
-			&jd, &gregflag) == FAILURE) {
+	if (zend_parse_parameters(ZEND_NUM_ARGS(), "d|l!",
+			&jd, &gregflag, &gregflag_is_null) == FAILURE) {
 		return;
+	}
+
+	/* Preserve historical PHP behavior for explicit null. */
+	if (gregflag_is_null) {
+		gregflag = SE_JUL_CAL;
 	}
 
 	swe_revjul(jd, gregflag, &year, &month, &day, &hour);
 
-    dsec = (hour * 3600) + 0.00005;
-    ihour = floor(dsec / 3600);
-    dsec -= ihour * 3600;
-    imin = floor(dsec / 60);
-    dsec -= imin * 60;
-    isec = floor(dsec);
+	dsec = (hour * 3600) + 0.00005;
+	ihour = floor(dsec / 3600);
+	dsec -= ihour * 3600;
+	imin = floor(dsec / 60);
+	dsec -= imin * 60;
+	isec = floor(dsec);
 
 	array_init(return_value);
 
@@ -2548,7 +2561,7 @@ PHP_FUNCTION(swe_houses)
 		return;
 	}
 	if (hsys_len < 1)
-		return;
+		RETURN_NULL();
 
 	rc = swe_houses(tjd_ut, geolat, geolon, hsys[0], cusps, ascmc);
 
@@ -2618,7 +2631,7 @@ PHP_FUNCTION(swe_houses_ex)
 		return;
 	}
 	if (hsys_len < 1)
-		return;
+		RETURN_NULL();
 
 	rc = swe_houses_ex(tjd_ut, (int)iflag, geolat, geolon, hsys[0], cusps, ascmc);
 
@@ -2693,7 +2706,7 @@ PHP_FUNCTION(swe_houses_ex2)
 		return;
 	}
 	if (hsys_len < 1)
-		return;
+		RETURN_NULL();
 
 	rc = swe_houses_ex2(tjd_ut, (int)iflag, geolat, geolon, hsys[0], cusps, ascmc, cusp_speed, ascmc_speed, serr);
 
@@ -2771,7 +2784,7 @@ PHP_FUNCTION(swe_houses_armc)
 		return;
 	}
 	if (hsys_len < 1)
-		return;
+		RETURN_NULL();
 
 	rc = swe_houses_armc(armc, geolat, eps, hsys[0], cusps, ascmc);
 
@@ -2844,7 +2857,7 @@ PHP_FUNCTION(swe_houses_armc_ex2)
 		return;
 	}
 	if (hsys_len < 1)
-		return;
+		RETURN_NULL();
 
 	rc = swe_houses_armc_ex2(armc, geolat, eps, hsys[0], cusps, ascmc, cusp_speed, ascmc_speed, serr);
 
@@ -2924,11 +2937,10 @@ PHP_FUNCTION(swe_house_pos)
 		return;
 	}
 	if (hsys_len < 1)
-		return;
+		RETURN_NULL();
 
 	rc = swe_house_pos(armc, geolat, eps, hsys[0], xpin, serr);
 
-	array_init(return_value);
 
 	if ((rc >= 1.0) && (rc < 13.0))
 	{
@@ -2976,7 +2988,7 @@ PHP_FUNCTION(swe_house_name)
 	}
 
 	if (hsys_len < 1)
-		return;
+		RETURN_NULL();
 	name = (char*)swe_house_name(hsys[0]);
 
 	RETURN_STRING(name);
@@ -4571,10 +4583,10 @@ PHP_FUNCTION(swe_rise_trans)
 
 	if(ZEND_NUM_ARGS() != 10) WRONG_PARAM_COUNT;
 
-	if (zend_parse_parameters(ZEND_NUM_ARGS(), "dlsllddddd",
+		if (zend_parse_parameters(ZEND_NUM_ARGS(), "dls!llddddd",
 			&tjd_ut, &ipl, &starname, &s_len, &epheflag, &rsmi,
 			&(geopos[0]), &(geopos[1]), &(geopos[2]),
-			&atpress, &attemp, 
+			&atpress, &attemp,
 			&arg_len) == FAILURE) {
 		return;
 	}
@@ -4655,7 +4667,7 @@ PHP_FUNCTION(swe_rise_trans_true_hor)
 
 	if(ZEND_NUM_ARGS() != 11) WRONG_PARAM_COUNT;
 
-	if (zend_parse_parameters(ZEND_NUM_ARGS(), "dlslldddddd",
+	if (zend_parse_parameters(ZEND_NUM_ARGS(), "dls!lldddddd",
 			&tjd_ut, &ipl, &starname, &s_len, &epheflag, &rsmi,
 			&geopos[0], &geopos[1], &geopos[2],
 			&atpress, &attemp, &horhgt,
@@ -6082,7 +6094,7 @@ PHP_FUNCTION(swe_cs2lonlatstr)
 		return;
 	}
 	if ((pchar_len < 1) || (mchar_len < 1))
-		return;
+		RETURN_NULL();
 
 	RETURN_STRING(swe_cs2lonlatstr((int)t, pchar[0], mchar[0], s));
 }
