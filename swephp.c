@@ -445,6 +445,9 @@ PHP_MINIT_FUNCTION(swephp)
 	REGISTER_LONG_CONSTANT("SE_BIT_FIXED_DISC_SIZE", SE_BIT_FIXED_DISC_SIZE, CONST_CS | CONST_PERSISTENT);
 	REGISTER_LONG_CONSTANT("SE_BIT_GEOCTR_NO_ECL_LAT", SE_BIT_GEOCTR_NO_ECL_LAT , CONST_CS | CONST_PERSISTENT);
 	REGISTER_LONG_CONSTANT("SE_BIT_HINDU_RISING", SE_BIT_HINDU_RISING , CONST_CS | CONST_PERSISTENT);
+	#ifdef SE_BIT_ASTROLOGICAL_RISING
+	REGISTER_LONG_CONSTANT("SE_BIT_ASTROLOGICAL_RISING", SE_BIT_ASTROLOGICAL_RISING, CONST_CS | CONST_PERSISTENT);
+	#endif
 
 	/* for swe_azalt() and swe_azalt_rev() */
 	REGISTER_LONG_CONSTANT("SE_ECL2HOR", SE_ECL2HOR, CONST_CS | CONST_PERSISTENT);
@@ -469,9 +472,14 @@ PHP_MINIT_FUNCTION(swephp)
 	REGISTER_DOUBLE_CONSTANT("SE_TIDAL_DE441", SE_TIDAL_DE441, CONST_CS | CONST_PERSISTENT);
 	REGISTER_DOUBLE_CONSTANT("SE_TIDAL_26", SE_TIDAL_26, CONST_CS | CONST_PERSISTENT);
 	REGISTER_DOUBLE_CONSTANT("SE_TIDAL_STEPHENSON_2016", SE_TIDAL_STEPHENSON_2016, CONST_CS | CONST_PERSISTENT);
+	#ifdef SE_TIDAL_STEPHENSON_2020
+	REGISTER_DOUBLE_CONSTANT("SE_TIDAL_STEPHENSON_2020", SE_TIDAL_STEPHENSON_2020, CONST_CS | CONST_PERSISTENT);
+	#endif
 	REGISTER_DOUBLE_CONSTANT("SE_TIDAL_DEFAULT", SE_TIDAL_DEFAULT, CONST_CS | CONST_PERSISTENT);
 	REGISTER_LONG_CONSTANT("SE_TIDAL_AUTOMATIC", SE_TIDAL_AUTOMATIC, CONST_CS | CONST_PERSISTENT);
+	#ifdef SE_TIDAL_MOSEPH
 	REGISTER_DOUBLE_CONSTANT("SE_TIDAL_MOSEPH", SE_TIDAL_MOSEPH, CONST_CS | CONST_PERSISTENT);
+	#endif
 	REGISTER_DOUBLE_CONSTANT("SE_TIDAL_SWIEPH", SE_TIDAL_SWIEPH, CONST_CS | CONST_PERSISTENT);
 	REGISTER_DOUBLE_CONSTANT("SE_TIDAL_JPLEPH", SE_TIDAL_JPLEPH, CONST_CS | CONST_PERSISTENT);
 
@@ -3135,12 +3143,12 @@ PHP_FUNCTION(swe_lun_occult_where)
 
 	if(ZEND_NUM_ARGS() != 4) WRONG_PARAM_COUNT;
 
-	if (zend_parse_parameters(ZEND_NUM_ARGS(), "dlsd",
+	if (zend_parse_parameters(ZEND_NUM_ARGS(), "dlsl",
 			&tjd_ut, &ipl, &starname, &s_len, &ifl, &arg_len) == FAILURE) {
 		return;
 	}
     if (starname != NULL && s_len > 0)
-		strcpy(star, starname);
+		snprintf(star, sizeof(star), "%s", starname);
 	rc = swe_lun_occult_where(tjd_ut, ipl, star, ifl, geopos, attr, serr);
 
 	array_init(return_value);
@@ -3402,7 +3410,7 @@ PHP_FUNCTION(swe_lun_occult_when_loc)
 	long backward, ipl, ifl;
 	int rc;
 	size_t arg_len, s_len;
-	double tjd_start, geopos[3], tret[10], attr[11];
+	double tjd_start, geopos[3], tret[10], attr[20];
 	char serr[AS_MAXCH], star[MAX_FIXSTAR_NAME + 1], *starname = NULL; 
 	int i;
 	zval tret_arr, attr_arr;
@@ -3417,8 +3425,7 @@ PHP_FUNCTION(swe_lun_occult_when_loc)
 		return;
 	}
     if (starname != NULL && s_len > 0 ) {
-	    if (s_len > MAX_FIXSTAR_NAME) starname[MAX_FIXSTAR_NAME] ='\0';
-		strcpy(star, starname);
+		snprintf(star, sizeof(star), "%s", starname);
 	}
 	rc = swe_lun_occult_when_loc(tjd_start, ipl, star, ifl, geopos,
 			tret, attr, backward, serr);
@@ -3578,8 +3585,7 @@ PHP_FUNCTION(swe_lun_occult_when_glob)
 		return;
 	}
     if (starname != NULL && s_len > 0) {
-	    if (s_len > MAX_FIXSTAR_NAME) starname[MAX_FIXSTAR_NAME] ='\0';
-		strcpy(star, starname);
+		snprintf(star, sizeof(star), "%s", starname);
 	}
 	rc = swe_lun_occult_when_glob(tjd_start, ipl, star, ifl, ifltype, tret, backward, serr);
 	array_init(return_value);
@@ -4048,10 +4054,10 @@ It is more correct and more skilled than the old function swe_refrac():
 PHP_FUNCTION(swe_refrac_extended)
 {
 	size_t arg_len;
-	int rc, i;
+	int i;
 	long calc_flag;
-	double inalt, geoalt, atpress, lapse_rate, attemp;
-	double dret[4];
+	double rc, inalt, geoalt, atpress, lapse_rate, attemp;
+	double dret[20] = {0};
 
 	if(ZEND_NUM_ARGS() != 6) WRONG_PARAM_COUNT;
 
@@ -4063,7 +4069,7 @@ PHP_FUNCTION(swe_refrac_extended)
 
 	
 	array_init(return_value);
-	add_assoc_long(return_value, "rc", rc);
+	add_assoc_long(return_value, "rc", (zend_long)rc);
 	for(i = 0; i < 4; i++)
 		add_index_double(return_value, i, dret[i]);
 	add_assoc_double(return_value, "retflag", rc);
@@ -4136,8 +4142,9 @@ PHP_FUNCTION(swe_heliacal_ut)
 {
 	size_t arg_len;
 	int rc;
-	double tjdstart, dgeo[3], datm[4], dobs[6], dret[3];
-	char serr[AS_MAXCH], *objectname = NULL; 
+	double tjdstart, dgeo[3], datm[4], dobs[6], dret[50] = {0};
+	char serr[AS_MAXCH], *objectname = NULL;
+	char object[AS_MAXCH];
 	int i;
 	size_t olen;
 	long event_type, helflag;
@@ -4147,10 +4154,18 @@ PHP_FUNCTION(swe_heliacal_ut)
 			&tjdstart, &dgeo[0], &dgeo[1], &dgeo[2], &datm[0], &datm[1], &datm[2], &datm[3],  &dobs[0], &dobs[1], &dobs[2], &dobs[3], &dobs[4], &dobs[5],  &objectname, &olen, &event_type, &helflag,  &arg_len) == FAILURE) {
 		return;
 	}
-	rc = swe_heliacal_ut(tjdstart, dgeo, datm, dobs, objectname, event_type, helflag, dret, serr);
+	if (olen >= sizeof(object)) {
+	    array_init(return_value);
+	    add_assoc_long(return_value, "rc", ERR);
+	    add_assoc_string(return_value, "serr", "Object name is too long");
+	    return;
+	}
+	memcpy(object, objectname, olen + 1);
+
+	rc = swe_heliacal_ut(tjdstart, dgeo, datm, dobs, object, event_type, helflag, dret, serr);
 	array_init(return_value);
 	add_assoc_long(return_value, "rc", rc);
-	if (rc == ERR) {
+	if (rc < 0) {
 		add_assoc_string(return_value, "serr", serr);			
 	} else {
 		for(i = 0; i < 3 ; i++)
@@ -4187,8 +4202,9 @@ PHP_FUNCTION(swe_heliacal_pheno_ut)
 {
 	size_t arg_len;
 	int rc;
-	double tjdstart, dgeo[3], datm[4], dobs[6], darr[50];
-	char serr[AS_MAXCH], *objectname = NULL; 
+	double tjdstart, dgeo[3], datm[4], dobs[6], darr[50] = {0};
+	char serr[AS_MAXCH], *objectname = NULL;
+	char object[AS_MAXCH];
 	int i;
 	size_t olen;
 	long event_type, helflag;
@@ -4198,10 +4214,18 @@ PHP_FUNCTION(swe_heliacal_pheno_ut)
 			&tjdstart, &dgeo[0], &dgeo[1], &dgeo[2], &datm[0], &datm[1], &datm[2], &datm[3],  &dobs[0], &dobs[1], &dobs[2], &dobs[3], &dobs[4], &dobs[5],  &objectname, &olen, &event_type, &helflag,  &arg_len) == FAILURE) {
 		return;
 	}
-	rc = swe_heliacal_pheno_ut(tjdstart, dgeo, datm, dobs, objectname, event_type, helflag, darr, serr);
+	if (olen >= sizeof(object)) {
+	    array_init(return_value);
+	    add_assoc_long(return_value, "rc", ERR);
+	    add_assoc_string(return_value, "serr", "Object name is too long");
+	    return;
+	}
+	memcpy(object, objectname, olen + 1);
+
+	rc = swe_heliacal_pheno_ut(tjdstart, dgeo, datm, dobs, object, event_type, helflag, darr, serr);
 	array_init(return_value);
 	add_assoc_long(return_value, "rc", rc);
-	if (rc == ERR) {
+	if (rc < 0) {
 		add_assoc_string(return_value, "serr", serr);			
 	} else {
 		for(i = 0; i <= 29 ; i++)
@@ -4243,8 +4267,9 @@ PHP_FUNCTION(swe_vis_limit_mag)
 {
 	size_t arg_len;
 	int rc;
-	double tjdstart, dgeo[3], datm[4], dobs[6], darr[8];
-	char serr[AS_MAXCH], *objectname = NULL; 
+	double tjdstart, dgeo[3], datm[4], dobs[6], darr[8] = {0};
+	char serr[AS_MAXCH], *objectname = NULL;
+	char object[AS_MAXCH];
 	int i;
 	size_t olen;
 	long helflag;
@@ -4254,7 +4279,15 @@ PHP_FUNCTION(swe_vis_limit_mag)
 			&tjdstart, &dgeo[0], &dgeo[1], &dgeo[2], &datm[0], &datm[1], &datm[2], &datm[3],  &dobs[0], &dobs[1], &dobs[2], &dobs[3], &dobs[4], &dobs[5],  &objectname, &olen, &helflag,  &arg_len) == FAILURE) {
 		return;
 	}
-	rc = swe_vis_limit_mag(tjdstart, dgeo, datm, dobs, objectname, helflag, darr, serr);
+	if (olen >= sizeof(object)) {
+	    array_init(return_value);
+	    add_assoc_long(return_value, "rc", ERR);
+	    add_assoc_string(return_value, "serr", "Object name is too long");
+	    return;
+	}
+	memcpy(object, objectname, olen + 1);
+
+	rc = swe_vis_limit_mag(tjdstart, dgeo, datm, dobs, object, helflag, darr, serr);
 	array_init(return_value);
 	add_assoc_long(return_value, "rc", rc);
 	if (rc == ERR) {
@@ -4302,7 +4335,7 @@ PHP_FUNCTION(swe_azalt)
 {
 	size_t arg_len;
 	long calc_flag;
-	double tjd_ut, geopos[3], atpress, attemp, xin[2], xaz[3];
+	double tjd_ut, geopos[3], atpress, attemp, xin[3] = {0}, xaz[3];
 	int i;
 
 	if(ZEND_NUM_ARGS() != 9) WRONG_PARAM_COUNT;
@@ -4416,7 +4449,7 @@ PHP_FUNCTION(swe_rise_trans)
 	size_t arg_len, s_len;
 	int rc;
 	long ipl, epheflag, rsmi;
-	double tjd_ut, geopos[3], tret[10], atpress, attemp;
+	double tjd_ut, geopos[3], tret[10] = {0}, atpress, attemp;
 	char serr[AS_MAXCH], *starname = NULL; 
 	char star[MAX_FIXSTAR_NAME + 1];
 	int i;
@@ -4435,8 +4468,7 @@ PHP_FUNCTION(swe_rise_trans)
 	}
 
     if (starname != NULL && s_len > 0) {
-	    if (s_len > MAX_FIXSTAR_NAME) starname[MAX_FIXSTAR_NAME] ='\0';
-		strcpy(star, starname);
+		snprintf(star, sizeof(star), "%s", starname);
 	}
 	rc = swe_rise_trans(tjd_ut, ipl, star, epheflag, rsmi,
 			&(geopos[0]), atpress, attemp, tret, serr);
@@ -4444,7 +4476,7 @@ PHP_FUNCTION(swe_rise_trans)
 	array_init(return_value);
 	add_assoc_long(return_value, "rc", rc);
 
-	if (rc == ERR)
+	if (rc < 0)
 	{
 		add_assoc_string(return_value, "serr", serr);			
 	}

@@ -224,9 +224,9 @@ function swe_get_library_path(): string {}
 
 /**
  * @param int $ifno
- * @return string|null
+ * @return array|null
  */
-function swe_get_current_file_data(int $ifno): ?string {}
+function swe_get_current_file_data(int $ifno): ?array {}
 
 /**
  * @param int $year

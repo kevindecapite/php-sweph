@@ -1,5 +1,5 @@
-/* This is a generated file, edit the .stub.php file instead.
- * Stub hash: c15625c090d886fe9ba224131e4ea0ea8e868f6f */
+/* This is a generated file, edit swephp.stub.php instead.
+ * Stub hash: 206bfa2988e91c9da3c6b6dc9221904391a40746 */
 
 ZEND_BEGIN_ARG_INFO_EX(arginfo_swe_calc, 0, 0, 3)
 	ZEND_ARG_INFO(0, tjd_et)
@@ -553,7 +553,6 @@ ZEND_BEGIN_ARG_INFO_EX(arginfo_swe_cs2degstr, 0, 0, 1)
 	ZEND_ARG_INFO(0, t)
 ZEND_END_ARG_INFO()
 
-
 ZEND_FUNCTION(swe_calc);
 ZEND_FUNCTION(swe_calc_ut);
 ZEND_FUNCTION(swe_calc_pctr);
@@ -654,7 +653,6 @@ ZEND_FUNCTION(swe_day_of_week);
 ZEND_FUNCTION(swe_cs2timestr);
 ZEND_FUNCTION(swe_cs2lonlatstr);
 ZEND_FUNCTION(swe_cs2degstr);
-
 
 static const zend_function_entry ext_functions[] = {
 	ZEND_FE(swe_calc, arginfo_swe_calc)
