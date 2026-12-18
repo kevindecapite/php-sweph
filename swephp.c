@@ -1260,8 +1260,7 @@ PHP_FUNCTION(swe_fixstar)
 		return;
 	}
 	// zend_parse_parameters null-terminates the string it has read
-	if (star_len > MAX_FIXSTAR_NAME) star_ptr[MAX_FIXSTAR_NAME] ='\0';
-	strcpy(star, star_ptr);
+	snprintf(star, sizeof(star), "%s", star_ptr);
 	// php_printf("%s", star);
 	rc = swe_fixstar(star, tjd_et, (int)iflag, xx, serr);
 	if (! (iflag & SEFLG_SPEED)) {
@@ -1320,8 +1319,7 @@ PHP_FUNCTION(swe_fixstar2)
 		return;
 	}
 	// zend_parse_parameters null-terminates the string it has read
-	if (star_len > MAX_FIXSTAR_NAME) star_ptr[MAX_FIXSTAR_NAME] ='\0';
-	strcpy(star, star_ptr);
+	snprintf(star, sizeof(star), "%s", star_ptr);
 	// php_printf("%s", star);
 	rc = swe_fixstar2(star, tjd_et, (int)iflag, xx, serr);
 	// php_printf("%s %s %d\n", star, serr, rc);
@@ -1378,8 +1376,7 @@ PHP_FUNCTION(swe_fixstar_ut)
 		return;
 	}
 	// zend_parse_parameters null-terminates the string it has read
-	if (star_len > MAX_FIXSTAR_NAME) star_ptr[MAX_FIXSTAR_NAME] ='\0';
-	strcpy(star, star_ptr);
+	snprintf(star, sizeof(star), "%s", star_ptr);
 	rc = swe_fixstar_ut(star, tjd_ut, (int)iflag, xx, serr);
 	if (! (iflag & SEFLG_SPEED)) {
 		for (i =3; i < 6; i++) xx[i] = 0; 
@@ -1437,8 +1434,7 @@ PHP_FUNCTION(swe_fixstar2_ut)
 		return;
 	}
 	// zend_parse_parameters null-terminates the string it has read
-	if (star_len > MAX_FIXSTAR_NAME) star_ptr[MAX_FIXSTAR_NAME] ='\0';
-	strcpy(star, star_ptr);
+	snprintf(star, sizeof(star), "%s", star_ptr);
 	rc = swe_fixstar2_ut(star, tjd_ut, (int)iflag, xx, serr);
 
   
@@ -1491,8 +1487,7 @@ PHP_FUNCTION(swe_fixstar_mag)
 		return;
 	}
 	// zend_parse_parameters null-terminates the string it has read
-	if (star_len > MAX_FIXSTAR_NAME) star_ptr[MAX_FIXSTAR_NAME] ='\0';
-	strcpy(star, star_ptr);
+	snprintf(star, sizeof(star), "%s", star_ptr);
 	rc = swe_fixstar_mag(star, &dmag, serr);
 
 	array_init(return_value);
@@ -1543,8 +1538,7 @@ PHP_FUNCTION(swe_fixstar2_mag)
 		return;
 	}
 	// zend_parse_parameters null-terminates the string it has read
-	if (star_len > MAX_FIXSTAR_NAME) star_ptr[MAX_FIXSTAR_NAME] ='\0';
-	strcpy(star, star_ptr);
+	snprintf(star, sizeof(star), "%s", star_ptr);
 	rc = swe_fixstar2_mag(star, &dmag, serr);
 
 	array_init(return_value);
@@ -1601,16 +1595,18 @@ void swe_set_ephe_path(char *path);
  }}} */
 PHP_FUNCTION(swe_set_ephe_path)
 {
-	char *arg = emalloc(100);
-	size_t arg_len;
+	char *arg = NULL;
+	size_t arg_len = 0;
 
 	if(ZEND_NUM_ARGS() > 1) WRONG_PARAM_COUNT;
 
-	if (zend_parse_parameters(ZEND_NUM_ARGS(), "s!", &arg, &arg_len) == FAILURE) {
+	if (zend_parse_parameters(ZEND_NUM_ARGS(), "s!",
+			&arg, &arg_len) == FAILURE) {
 		return;
 	}
-	
+
 	swe_set_ephe_path(arg);
+
 	RETURN_NULL();
 }
 
@@ -3046,7 +3042,7 @@ PHP_FUNCTION(swe_gauquelin_sector)
 		return;
 	}
     if (starname != NULL && s_len > 0)
-		strcpy(star, starname);
+		snprintf(star, sizeof(star), "%s", starname);
 	rc = swe_gauquelin_sector(t_ut, ipl, star, iflag, imeth, geopos,
 			atpress, attemp, &dgsect, serr);
 
@@ -4649,7 +4645,7 @@ PHP_FUNCTION(swe_rise_trans_true_hor)
 	size_t arg_len, s_len;
 	int rc;
 	long ipl, epheflag, rsmi;
-	double tjd_ut, geopos[3], tret[10], atpress, attemp, horhgt;
+	double tjd_ut, geopos[3], tret[10] = {0}, atpress, attemp, horhgt;
 	char serr[AS_MAXCH], *starname = NULL; 
 	char star[MAX_FIXSTAR_NAME + 1];
 	int i;
@@ -4667,8 +4663,7 @@ PHP_FUNCTION(swe_rise_trans_true_hor)
 		return;
 	}
     if (starname != NULL && s_len > 0) {
-	    if (s_len > MAX_FIXSTAR_NAME) starname[MAX_FIXSTAR_NAME] ='\0';
-		strcpy(star, starname);
+		snprintf(star, sizeof(star), "%s", starname);
 	}
 	rc = swe_rise_trans_true_hor(tjd_ut, ipl, star, epheflag, rsmi,
 			geopos, atpress, attemp, horhgt, tret, serr);
@@ -4676,7 +4671,7 @@ PHP_FUNCTION(swe_rise_trans_true_hor)
 	array_init(return_value);
 	add_assoc_long(return_value, "rc", rc);
 
-	if (rc == ERR)
+	if (rc < 0)
 	{
 		add_assoc_string(return_value, "serr", serr);			
 	}
