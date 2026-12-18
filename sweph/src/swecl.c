@@ -4,7 +4,7 @@
     Author: Dieter Koch
 
 ************************************************************/
-/* Copyright (C) 1997 - 2021 Astrodienst AG, Switzerland.  All rights reserved.
+/* Copyright (C) 1997 - 2026 Astrodienst AG, Switzerland.  All rights reserved.
 
   License conditions
   ------------------
@@ -64,45 +64,46 @@
 #include "swephlib.h"
 #include <time.h>
 
-#define SEFLG_EPHMASK	(SEFLG_JPLEPH|SEFLG_SWIEPH|SEFLG_MOSEPH)
 static int find_maximum(double y00, double y11, double y2, double dx, 
 			double *dxret, double *yret);
-static int find_zero(double y00, double y11, double y2, double dx, 
+static int find_zero(double y00, double y11, double y2, double dx,
 			double *dxret, double *dxret2);
+static double shadow_axis_dist2(double *xs, double *xm);
 static double calc_dip(double geoalt, double atpress, double attemp, double lapse_rate);
-static double calc_astronomical_refr(double geoalt,double atpress, double attemp);
-static TLS double const_lapse_rate = SE_LAPSE_RATE;  /* for refraction */
 
-#if 0
-#define DSUN 	(1391978489.9 / AUNIT)	/* this value is consistent with
-					 * 959.63 arcsec at AU distance (Astr. Alm.) */
-#else
 #define DSUN 	(1392000000.0 / AUNIT)
-#endif
 #define DMOON 	(3476300.0 / AUNIT) 
-#define DEARTH  (6378140.0 * 2 / AUNIT)
+#define DEARTH  (EARTH_RADIUS * 2 / AUNIT)	/* WGS84 (sweph.h); until 27-nov-2026 6378140 m */
 #define RSUN	(DSUN / 2)
 #define RMOON	(DMOON / 2)
 #define REARTH	(DEARTH / 2)
+/* lunar radius for the umbra (core shadow) of solar eclipses: NASA's
+ * catalogs (Espenak, Meeus) take k = 0.2722810 for umbral and 0.2725076
+ * for penumbral quantities. Since 28-nov-2026 the factor applies to all
+ * umbral quantities of solar eclipses (types, ratio of the diameters
+ * attr[1], core shadow, times of totality) and, by analogy, of occultations;
+ * until then only to the 2nd and 3rd local contacts */
+#define MOON_UMBRA_FACTOR	0.99916
 /*#define SEI_OCC_FAST    (16 * 1024L)*/
-static int32 eclipse_where( double tjd_ut, int32 ipl, char *starname, int32 ifl, double *geopos, 
+static int32 eclipse_where(struct swe_data *swed,  double tjd_ut, int32 ipl, char *starname, int32 ifl, double *geopos, 
 	double *dcore, char *serr);
-static int32 eclipse_how( double tjd_ut, int32 ipl, char *starname, int32 ifl,
-        double geolon, double geolat, double geohgt, 
+static int32 eclipse_how(struct swe_data *swed,  double tjd_ut, int32 ipl, char *starname, int32 ifl,
+        double geolon, double geolat, double geohgt,
 	double *attr, char *serr);
-static int32 eclipse_when_loc(double tjd_start, int32 ifl, double *geopos, 
+static double nasa_magnitude(double *attr);
+static int32 eclipse_when_loc(struct swe_data *swed, double tjd_start, int32 ifl, double *geopos, 
 	double *tret, double *attr, AS_BOOL backward, char *serr);
-static int32 occult_when_loc(double tjd_start, int32 ipl, char *starname, int32 ifl, 
+static int32 occult_when_loc(struct swe_data *swed, double tjd_start, int32 ipl, char *starname, int32 ifl, 
         double *geopos, double *tret, double *attr, AS_BOOL backward, char *serr);
-static int32 lun_eclipse_how(double tjd_ut, int32 ifl, double *attr, 
+static int32 lun_eclipse_how(struct swe_data *swed, double tjd_ut, int32 ifl, double *attr, 
         double *dcore, char *serr);
-static int32 calc_mer_trans(
+static int32 calc_mer_trans(struct swe_data *swed, 
                double tjd_ut, int32 ipl, int32 epheflag, int32 rsmi,
                double *geopos,
                char *starname, 
                double *tret,
                char *serr); 
-static int32 calc_planet_star(double tjd_et, int32 ipl, char *starname, int32 iflag, double *x, char *serr);
+static int32 calc_planet_star(struct swe_data *swed, double tjd_et, int32 ipl, char *starname, int32 iflag, double *x, char *serr);
 
 struct saros_data {int series_no; double tstart;};
 
@@ -113,7 +114,7 @@ struct saros_data {int series_no; double tstart;};
 // >= 2 Sep 2666, Saros cycle numbers cannot always be given.
 #define SAROS_CYCLE  6585.3213
 #define NSAROS_SOLAR 181
-struct saros_data saros_data_solar[NSAROS_SOLAR] = {
+static const struct saros_data saros_data_solar[NSAROS_SOLAR] = {
 {0, 641886.5}, /* 23 May -2955 */
 {1, 672214.5}, /* 04 Jun -2872 */
 {2, 676200.5}, /* 04 May -2861 */
@@ -303,7 +304,7 @@ struct saros_data saros_data_solar[NSAROS_SOLAR] = {
 // Note, for eclipse dates =< 29 April -1337 and eclipse dates
 // >= 10 Aug 2892, Saros cycle numbers cannot always be given.
 #define NSAROS_LUNAR 180
-struct saros_data saros_data_lunar[NSAROS_LUNAR] = {
+static const struct saros_data saros_data_lunar[NSAROS_LUNAR] = {
 {1, 782437.5}, /* 14 Mar -2570 */
 {2, 799593.5}, /* 03 Mar -2523 */
 {3, 783824.5}, /* 30 Dec -2567 */
@@ -489,7 +490,7 @@ struct saros_data saros_data_lunar[NSAROS_LUNAR] = {
 /* Computes geographic location and type of solar eclipse 
  * for a given tjd 
  * iflag:	to indicate ephemeris to be used
- *			(SEFLG_JPLEPH, SEFLG_SWIEPH, SEFLG_MOSEPH)
+ *			(SEFLG_JPLEPH, SEFLG_SWIEPH)
  *
  * Algorithms for the central line is taken from Montenbruck, pp. 179ff.,
  * with the exception, that we consider refraction for the maxima of
@@ -549,20 +550,25 @@ struct saros_data saros_data_lunar[NSAROS_LUNAR] = {
  * total in such cases. 
  *
  * attr[0]	fraction of solar diameter covered by moon (magnitude)
- * attr[1]	ratio of lunar diameter to solar one
+ * attr[1]	ratio of lunar diameter to solar one (lunar radius of the
+ *              umbra, MOON_UMBRA_FACTOR)
  * attr[2]	fraction of solar disc covered by moon (obscuration)
  * attr[3]      diameter of core shadow in km
  * attr[4]	azimuth of sun at tjd
  * attr[5]	true altitude of sun above horizon at tjd
  * attr[6]	apparent altitude of sun above horizon at tjd
  * attr[7]	angular distance of moon from sun in degrees
- * attr[8]	magnitude acc. to NASA;
- *              = attr[0] for partial and attr[1] for annular and total eclipses
+ * attr[8]	magnitude acc. to NASA (as in its catalogs, since 28-nov-2026);
+ *              = attr[1] for annular and total eclipses, if central;
+ *              else the fraction of the solar diameter covered, with the
+ *              penumbra of the full and the umbra of the reduced lunar
+ *              radius (Besselian (L1 - m) / (L1 + L2); up to 0.0005 less
+ *              than attr[0]; until then attr[0])
  * attr[9]	saros series number
  * attr[10]	saros series member number
  *         declare as attr[20] at least !
  */
-int32 CALL_CONV swe_sol_eclipse_where(
+static int32 sol_eclipse_where_body(struct swe_data *swed, 
 		double tjd_ut, 
                 int32 ifl,
 		double *geopos, 
@@ -572,14 +578,41 @@ int32 CALL_CONV swe_sol_eclipse_where(
   int32 retflag, retflag2;
   double dcore[10];
   ifl &= SEFLG_EPHMASK; 
-  swi_set_tid_acc(tjd_ut, ifl, 0, serr);
-  if ((retflag = eclipse_where(tjd_ut, SE_SUN, NULL, ifl, geopos, dcore, serr)) < 0)
+  swi_set_tid_acc(swed, tjd_ut, ifl, 0, serr);
+  if ((retflag = eclipse_where(swed, tjd_ut, SE_SUN, NULL, ifl, geopos, dcore, serr)) < 0)
     return retflag;
-  if ((retflag2 = eclipse_how(tjd_ut, SE_SUN, NULL, ifl, geopos[0], geopos[1], 0, attr, serr)) == ERR)
+  if ((retflag2 = eclipse_how(swed, tjd_ut, SE_SUN, NULL, ifl, geopos[0], geopos[1], 0, attr, serr)) == ERR)
     return retflag2;
   attr[3] = dcore[0];
+  /* non-central total or annular eclipse: NASA gives the fraction of the
+   * diameter, not the ratio */
+  if (retflag & SE_ECL_NONCENTRAL)
+    attr[8] = nasa_magnitude(attr);
   return retflag;
 }
+
+/* keeps the geographic position of the caller (since 3.01.00), see
+ * swi_topo_save() */
+int32 CALL_CONV swe_ctx_sol_eclipse_where(struct swe_data *swed, double tjd_ut, int32 ifl, double *geopos, double *attr, char *serr)
+{
+  struct topo_save ts;
+  int32 retc;
+  swi_topo_save(swed, &ts);
+  retc = sol_eclipse_where_body(swed, tjd_ut, ifl, geopos, attr, serr);
+  swi_topo_restore(swed, &ts);
+  return retc;
+}
+
+int32 CALL_CONV swe_sol_eclipse_where(
+		double tjd_ut, 
+                int32 ifl,
+		double *geopos, 
+		double *attr, 
+		char *serr)
+{
+  return swe_ctx_sol_eclipse_where(&swed, tjd_ut, ifl, geopos, attr, serr);
+}
+
 
 /*
   double tjd_ut,       time, Jul. day UT 
@@ -603,7 +636,7 @@ int32 CALL_CONV swe_sol_eclipse_where(
   attr[6]              apparent altitude of object above horizon at tjd
   attr[7]              angular distance of moon from object in degrees
  */
-int32 CALL_CONV swe_lun_occult_where(
+static int32 lun_occult_where_body(struct swe_data *swed, 
 		double tjd_ut, 
                 int32 ipl,
                 char *starname,
@@ -616,18 +649,43 @@ int32 CALL_CONV swe_lun_occult_where(
   double dcore[10];
   if (ipl < 0) ipl = 0;
   ifl &= SEFLG_EPHMASK; 
-  swi_set_tid_acc(tjd_ut, ifl, 0, serr);
+  swi_set_tid_acc(swed, tjd_ut, ifl, 0, serr);
   /* function calls for Pluto with asteroid number 134340
    * are treated as calls for Pluto as main body SE_PLUTO */
   if (ipl == SE_AST_OFFSET + 134340)
     ipl = SE_PLUTO;
-  if ((retflag = eclipse_where(tjd_ut, ipl, starname, ifl, geopos, dcore, serr)) < 0)
+  if ((retflag = eclipse_where(swed, tjd_ut, ipl, starname, ifl, geopos, dcore, serr)) < 0)
     return retflag;
-  if ((retflag2 = eclipse_how(tjd_ut, ipl, starname, ifl, geopos[0], geopos[1], 0, attr, serr)) == ERR)
+  if ((retflag2 = eclipse_how(swed, tjd_ut, ipl, starname, ifl, geopos[0], geopos[1], 0, attr, serr)) == ERR)
     return retflag2;
   attr[3] = dcore[0];
   return retflag;
 }
+
+/* keeps the geographic position of the caller (since 3.01.00), see
+ * swi_topo_save() */
+int32 CALL_CONV swe_ctx_lun_occult_where(struct swe_data *swed, double tjd_ut, int32 ipl, char *starname, int32 ifl, double *geopos, double *attr, char *serr)
+{
+  struct topo_save ts;
+  int32 retc;
+  swi_topo_save(swed, &ts);
+  retc = lun_occult_where_body(swed, tjd_ut, ipl, starname, ifl, geopos, attr, serr);
+  swi_topo_restore(swed, &ts);
+  return retc;
+}
+
+int32 CALL_CONV swe_lun_occult_where(
+		double tjd_ut, 
+                int32 ipl,
+                char *starname,
+                int32 ifl,
+		double *geopos, 
+		double *attr, 
+		char *serr)
+{
+  return swe_ctx_lun_occult_where(&swed, tjd_ut, ipl, starname, ifl, geopos, attr, serr);
+}
+
 
 /* Used by several swe_sol_eclipse_ functions.
  * Like swe_sol_eclipse_where(), but instead of attr[0], it returns:
@@ -637,29 +695,27 @@ int32 CALL_CONV swe_lun_occult_where(
  * dcore[3]:	diameter of core shadow on fundamental plane d0
  * dcore[4]:	diameter of half-shadow on fundamental plane D0
  */
-static int32 eclipse_where( double tjd_ut, int32 ipl, char *starname, int32 ifl, double *geopos, double *dcore, 
+static int32 eclipse_where(struct swe_data *swed,  double tjd_ut, int32 ipl, char *starname, int32 ifl, double *geopos, double *dcore, 
 		char *serr)
 {
   int i;
-  int32 retc = 0, niter = 0;
+  int32 retc = 0;
   double e[6], et[6], rm[6], rs[6], rmt[6], rst[6], xs[6], xst[6];
-#if 0
-  double erm[6];
-#endif
   double x[6];
   double lm[6], ls[6], lx[6];
   double dsm, dsmt, d0, D0, s0, r0, d, s, dm;
-  double de = 6378140.0 / AUNIT;
+  double de = EARTH_RADIUS / AUNIT;
   double earthobl = 1 - EARTH_OBLATENESS;
   double deltat, tjd, sidt;
   double drad;
   double sinf1, sinf2, cosf1, cosf2;
   double rmoon = RMOON;
   double dmoon = 2 * rmoon;
+  double rmoon_u = rmoon, dmoon_u = dmoon; /* for the umbra */
   int32 iflag, iflag2;
   /* double ecce = sqrt(2 * EARTH_OBLATENESS - EARTH_OBLATENESS * EARTH_OBLATENESS); */
   AS_BOOL no_eclipse = FALSE;
-  struct epsilon *oe = &swed.oec;
+  struct epsilon *oe = &swed->oec;
   for (i = 0; i < 10; i++) 
     dcore[i] = 0;
   /* nutation need not be in lunar and solar positions,
@@ -667,19 +723,19 @@ static int32 eclipse_where( double tjd_ut, int32 ipl, char *starname, int32 ifl,
   iflag = SEFLG_SPEED | SEFLG_EQUATORIAL | ifl;
   iflag2 = iflag | SEFLG_RADIANS;
   iflag  = iflag | SEFLG_XYZ;
-  deltat = swe_deltat_ex(tjd_ut, ifl, serr);
+  deltat = swe_ctx_deltat_ex(swed, tjd_ut, ifl, serr);
   tjd = tjd_ut + deltat;
   /* moon in cartesian coordinates */
-  if ((retc = swe_calc(tjd, SE_MOON, iflag, rm, serr)) == ERR)
+  if ((retc = swe_ctx_calc(swed, tjd, SE_MOON, iflag, rm, serr)) == ERR)
     return retc;
   /* moon in polar coordinates */
-  if ((retc = swe_calc(tjd, SE_MOON, iflag2, lm, serr)) == ERR)
+  if ((retc = swe_ctx_calc(swed, tjd, SE_MOON, iflag2, lm, serr)) == ERR)
     return retc;
   /* sun in cartesian coordinates */
-  if ((retc = calc_planet_star(tjd, ipl, starname, iflag, rs, serr)) == ERR)
+  if ((retc = calc_planet_star(swed, tjd, ipl, starname, iflag, rs, serr)) == ERR)
     return retc;
   /* sun in polar coordinates */
-  if ((retc = calc_planet_star(tjd, ipl, starname, iflag2, ls, serr)) == ERR)
+  if ((retc = calc_planet_star(swed, tjd, ipl, starname, iflag2, ls, serr)) == ERR)
     return retc;
   /* save sun position */
   for (i = 0; i <= 2; i++)
@@ -688,9 +744,9 @@ static int32 eclipse_where( double tjd_ut, int32 ipl, char *starname, int32 ifl,
   for (i = 0; i <= 2; i++)
     rmt[i] = rm[i];
   if (iflag & SEFLG_NONUT)
-    sidt = swe_sidtime0(tjd_ut, oe->eps * RADTODEG, 0) * 15 * DEGTORAD;
+    sidt = swe_ctx_sidtime0(swed, tjd_ut, oe->eps * RADTODEG, 0) * 15 * DEGTORAD;
   else
-    sidt = swe_sidtime(tjd_ut) * 15 * DEGTORAD;
+    sidt = swe_ctx_sidtime(swed, tjd_ut) * 15 * DEGTORAD;
   /*
    * radius of planet disk in AU
    */
@@ -699,16 +755,15 @@ static int32 eclipse_where( double tjd_ut, int32 ipl, char *starname, int32 ifl,
   else if (ipl < NDIAM)
     drad = pla_diam[ipl] / 2 / AUNIT;
   else if (ipl > SE_AST_OFFSET)
-    drad = swed.ast_diam / 2 * 1000 / AUNIT; /* km -> m -> AU */
+    drad = swed->ast_diam / 2 * 1000 / AUNIT; /* km -> m -> AU */
   else
     drad = 0;
-iter_where:
-  for (i = 0; i <= 2; i++) {
-    rs[i] = rst[i];
-    rm[i] = rmt[i];
-  }
+  /* umbra with the reduced lunar radius (NASA; occultations too since
+   * 28-nov-2026) */
+  rmoon_u = rmoon * MOON_UMBRA_FACTOR;
+  dmoon_u = 2 * rmoon_u;
   /* Account for oblateness of earth:
-   * Instead of flattening the earth, we apply the 
+   * Instead of flattening the earth, we apply the
    * correction to the z coordinate of the moon and
    * the sun. This makes the calculation easier.
    */
@@ -735,11 +790,8 @@ iter_where:
   for (i = 0; i <= 2; i++) {
     e[i] /= dsm;
     et[i] /= dsmt;
-#if 0
-    erm[i] = rm[i] / dm;
-#endif
   }
-  sinf1 = ((drad - rmoon) / dsm);
+  sinf1 = ((drad - rmoon_u) / dsm);
   cosf1 = sqrt(1 - sinf1 * sinf1);
   sinf2 = ((drad + rmoon) / dsm);
   cosf2 = sqrt(1 - sinf2 * sinf2);
@@ -748,7 +800,7 @@ iter_where:
   /* distance of shadow axis from geocenter */
   r0 = sqrt(dm * dm - s0 * s0);
   /* diameter of core shadow on fundamental plane */
-  d0 = (s0 / dsm * (drad * 2 - dmoon) - dmoon) / cosf1;
+  d0 = (s0 / dsm * (drad * 2 - dmoon_u) - dmoon_u) / cosf1;
   /* diameter of half-shadow on fundamental plane */
   D0 = (s0 / dsm * (drad * 2 + dmoon) + dmoon) / cosf2;
   dcore[2] = r0;
@@ -770,8 +822,8 @@ iter_where:
     retc |= (SE_ECL_PARTIAL | SE_ECL_NONCENTRAL);
   } else {
     if (serr != NULL)
-      sprintf(serr, "no solar eclipse at tjd = %f", tjd);
-    for (i = 0; i < 10; i++)
+      { char sj[40]; sprintf(serr, "no solar eclipse at tjd = %s", swi_fmt_double(tjd, 6, sj)); }
+    for (i = 0; i < 2; i++)
       geopos[i] = 0;
     *dcore = 0;
     retc = 0;
@@ -791,46 +843,6 @@ iter_where:
    * if shadow axis does not touch the earth, 
    * place on earth with maximum occultation is computed.
    */
-#if 0	/* the following stuff is meaningless for observations */
-  /* 
-   * account for refraction at horizon
-   */
-  if (d == 0) {
-    double ds, a, b;
-    /* distance of sun from geocenter */
-    ds = sqrt(square_sum(rs));
-    a = PI - acos(swi_dot_prod_unit(e, erm));
-       /* refraction at horizon + sun radius = about 0.83 degrees */
-    b = 34.4556 / 60.0 * DEGTORAD + asin(drad / ds);
-# if 0
-     /* at edge of umbra and penumbra 
-      * light rays are not parallel to shadow axis.
-      * for a short time close to contact of umbra and
-      * penumbra, an angle < 0.27 degrees would have
-      * to be subtracted from b;
-      */ 
-    if (retc & SE_ECL_PARTIAL) {
-      d = d0;
-      sinf = sinf1;
-    } else {
-      d = D0;
-      sinf = sinf2;
-    }
-    c = (r0 - de) / d * 2 * sinf;
-    if (c > sinf1) {
-      b -= .....;
-    }
-      printf("%f %f %f", a * RADTODEG, b * RADTODEG, s);
-      printf(" %f\n", s);
-# else
-    if (retc & SE_ECL_PARTIAL) 
-      b -= asin(sinf2);	/* maximum! */
-    else
-      b -= asin(sinf1);
-# endif
-    s += tan(b) * cos(PI / 2 - a) * dm;
-  }
-#endif
   /* geographic position of eclipse center (maximum) */
   for (i = 0; i <= 2; i++)
     xs[i] = rm[i] + s * e[i];
@@ -838,20 +850,40 @@ iter_where:
   for (i = 0; i <= 2; i++)
     xst[i] = xs[i];
   xst[2] *= earthobl;
-  swi_cartpol(xst, xst);
-  if (niter <= 0) {
-    double cosfi = cos(xst[1]);
-    double sinfi = sin(xst[1]);
-    double eobl = EARTH_OBLATENESS;
-    double cc= 1 / sqrt(cosfi * cosfi + (1-eobl) * (1-eobl) * sinfi * sinfi); 
-    double ss= (1-eobl) * (1-eobl) * cc; 
-    earthobl =  ss;
-    niter++;
-    goto iter_where;
+  /* (until Nov. 2026 a second pass with a scale factor depending on the
+   * latitude followed here; the scaled sphere with 1 / (1 - f) is exact for
+   * the shadow axis: central line begin/end were up to 13 s off, the
+   * first/last contact of the penumbra up to 16 s, and a partial occultation
+   * of Jupiter on 2001-05-21 was missed) */
+  /* to longitude and latitude: the point of the shadow axis on the
+   * ellipsoid, or, if the axis misses the Earth, the point of the ellipsoid
+   * below the point of the axis closest to the Earth. z scaled by 1 / (1 - f)
+   * maps the ellipsoid to the sphere of radius de; geodetic latitude from
+   * the point on the ellipsoid. (Until Nov. 2026 the latitude of the scaled
+   * point xs was taken: the place was up to 45 km off the shadow axis.) */
+  {
+    double f1 = 1 - EARTH_OBLATENESS, xm[3], xe[3], xp[3], ss0, dd, rr;
+    for (i = 0; i <= 2; i++) {
+      xm[i] = rmt[i];
+      xe[i] = rmt[i] - rst[i];
+    }
+    xm[2] /= f1;
+    xe[2] /= f1;
+    rr = sqrt(square_sum(xe));
+    for (i = 0; i <= 2; i++)
+      xe[i] /= rr;
+    ss0 = -dot_prod(xm, xe);
+    dd = ss0 * ss0 + de * de - square_sum(xm);
+    dd = (dd > 0) ? sqrt(dd) : 0;
+    for (i = 0; i <= 2; i++)
+      xp[i] = xm[i] + (ss0 - dd) * xe[i];
+    rr = sqrt(square_sum(xp));
+    for (i = 0; i <= 2; i++)
+      xp[i] *= de / rr;
+    xp[2] *= f1;
+    xs[0] = atan2(xp[1], xp[0]);
+    xs[1] = atan2(xp[2], f1 * f1 * sqrt(xp[0] * xp[0] + xp[1] * xp[1]));
   }
-  swi_polcart(xst, xst);
-  /* to longitude and latitude */
-  swi_cartpol(xs, xs);
   /* measure from sidereal time at greenwich */
   xs[0] -= sidt;
   xs[0] *= RADTODEG;
@@ -868,7 +900,7 @@ iter_where:
     x[i] = rmt[i] - xst[i];
   s = sqrt(square_sum(x));
   /* diameter of core shadow at place of maximum eclipse */
-  *dcore = (s / dsmt * ( drad * 2 - dmoon) - dmoon) * cosf1;
+  *dcore = (s / dsmt * ( drad * 2 - dmoon_u) - dmoon_u) * cosf1;
   *dcore *= AUNIT / 1000.0;
   /* diameter of penumbra at place of maximum eclipse */
   dcore[1] = (s / dsmt * ( drad * 2 + dmoon) + dmoon) * cosf2;
@@ -885,13 +917,13 @@ iter_where:
   return retc;
 }
 
-static int32 calc_planet_star(double tjd_et, int32 ipl, char *starname, int32 iflag, double *x, char *serr)
+static int32 calc_planet_star(struct swe_data *swed, double tjd_et, int32 ipl, char *starname, int32 iflag, double *x, char *serr)
 {
   int retc = OK;
   if (starname == NULL || *starname == '\0') {
-    retc = swe_calc(tjd_et, ipl, iflag, x, serr);
+    retc = swe_ctx_calc(swed, tjd_et, ipl, iflag, x, serr);
   } else {
-    retc = swe_fixstar(starname, tjd_et, iflag, x, serr);
+    retc = swe_ctx_fixstar(swed, starname, tjd_et, iflag, x, serr);
   }
   return retc;
 }
@@ -905,21 +937,26 @@ static int32 calc_planet_star(double tjd_et, int32 ipl, char *starname, int32 if
  * 
  * attr[0]	fraction of solar diameter covered by moon;
  *              with total/annular eclipses, it results in magnitude acc. to IMCCE.
- * attr[1]	ratio of lunar diameter to solar one
+ * attr[1]	ratio of lunar diameter to solar one (lunar radius of the
+ *              umbra, MOON_UMBRA_FACTOR)
  * attr[2]	fraction of solar disc covered by moon (obscuration)
  * attr[3]      diameter of core shadow in km
  * attr[4]	azimuth of sun at tjd
  * attr[5]	true altitude of sun above horizon at tjd
  * attr[6]	apparent altitude of sun above horizon at tjd
  * attr[7]	elongation of moon in degrees
- * attr[8]	magnitude acc. to NASA;
- *              = attr[0] for partial and attr[1] for annular and total eclipses
+ * attr[8]	magnitude acc. to NASA (as in its catalogs, since 28-nov-2026);
+ *              = attr[1] for annular and total eclipses, if central;
+ *              else the fraction of the solar diameter covered, with the
+ *              penumbra of the full and the umbra of the reduced lunar
+ *              radius (Besselian (L1 - m) / (L1 + L2); up to 0.0005 less
+ *              than attr[0]; until then attr[0])
  * attr[9]	saros series number
  * attr[10]	saros series member number
  *         declare as attr[20] at least !
  * 
  */
-int32 CALL_CONV swe_sol_eclipse_how(
+static int32 sol_eclipse_how_body(struct swe_data *swed, 
           double tjd_ut, 
           int32 ifl,
           double *geopos,
@@ -937,18 +974,22 @@ int32 CALL_CONV swe_sol_eclipse_how(
     return ERR;
   }
   ifl &= SEFLG_EPHMASK; 
-  swi_set_tid_acc(tjd_ut, ifl, 0, serr);
-  if ((retflag = eclipse_how(tjd_ut, SE_SUN, NULL, ifl, geopos[0], geopos[1], geopos[2], attr, serr)) == ERR)
+  swi_set_tid_acc(swed, tjd_ut, ifl, 0, serr);
+  if ((retflag = eclipse_how(swed, tjd_ut, SE_SUN, NULL, ifl, geopos[0], geopos[1], geopos[2], attr, serr)) == ERR)
     return retflag;
-  if ((retflag2 = eclipse_where(tjd_ut, SE_SUN, NULL, ifl, geopos2, dcore, serr)) == ERR)
+  if ((retflag2 = eclipse_where(swed, tjd_ut, SE_SUN, NULL, ifl, geopos2, dcore, serr)) == ERR)
     return retflag2;
   if (retflag)
     retflag |= (retflag2 & (SE_ECL_CENTRAL | SE_ECL_NONCENTRAL));
   attr[3] = dcore[0];
-  swe_set_topo(geopos[0], geopos[1], geopos[2]);
-  if (swe_calc_ut(tjd_ut, SE_SUN, ifl | SEFLG_TOPOCTR | SEFLG_EQUATORIAL, ls, serr) == ERR)
+  /* non-central total or annular eclipse: NASA gives the fraction of the
+   * diameter, not the ratio */
+  if (retflag2 & SE_ECL_NONCENTRAL)
+    attr[8] = nasa_magnitude(attr);
+  swe_ctx_set_topo(swed, geopos[0], geopos[1], geopos[2]);
+  if (swe_ctx_calc_ut(swed, tjd_ut, SE_SUN, ifl | SEFLG_TOPOCTR | SEFLG_EQUATORIAL, ls, serr) == ERR)
     return ERR;
-  swe_azalt(tjd_ut, SE_EQU2HOR, geopos, 0, 10, ls, xaz);
+  swe_ctx_azalt(swed, tjd_ut, SE_EQU2HOR, geopos, 0, 10, ls, xaz);
   attr[4] = xaz[0];
   attr[5] = xaz[1];
   attr[6] = xaz[2];
@@ -963,8 +1004,43 @@ int32 CALL_CONV swe_sol_eclipse_how(
   return retflag;
 }
 
-#define USE_AZ_NAV 0
-static int32 eclipse_how( double tjd_ut, int32 ipl, char *starname, int32 ifl,
+/* keeps the geographic position of the caller (since 3.01.00), see
+ * swi_topo_save() */
+int32 CALL_CONV swe_ctx_sol_eclipse_how(struct swe_data *swed, double tjd_ut, int32 ifl, double *geopos, double *attr, char *serr)
+{
+  struct topo_save ts;
+  int32 retc;
+  swi_topo_save(swed, &ts);
+  retc = sol_eclipse_how_body(swed, tjd_ut, ifl, geopos, attr, serr);
+  swi_topo_restore(swed, &ts);
+  return retc;
+}
+
+int32 CALL_CONV swe_sol_eclipse_how(
+          double tjd_ut, 
+          int32 ifl,
+          double *geopos,
+          double *attr, 
+          char *serr)
+{
+  return swe_ctx_sol_eclipse_how(&swed, tjd_ut, ifl, geopos, attr, serr);
+}
+
+
+/* magnitude of a solar eclipse as in NASA's catalogs (Espenak, Meeus;
+ * 28-nov-2026): fraction of the solar diameter covered, (L1 - m) / (L1 + L2)
+ * of the Besselian elements, with the penumbra L1 of the full and the umbra
+ * L2 of the reduced lunar radius; from attr[0] (full radius) and attr[1]
+ * (reduced radius) of eclipse_how(). For a central total or annular
+ * eclipse NASA gives the ratio attr[1] instead. Measured against NASA's
+ * catalog 2001 - 2100: partial eclipses mean 0.00002, max 0.00011;
+ * non-central 0.00005 (attr[0]: 0.00045, 0.00049) */
+static double nasa_magnitude(double *attr)
+{
+  return attr[0] / (1 + (1 - MOON_UMBRA_FACTOR) / MOON_UMBRA_FACTOR * attr[1] / 2);
+}
+
+static int32 eclipse_how(struct swe_data *swed,  double tjd_ut, int32 ipl, char *starname, int32 ifl,
           double geolon, double geolat, double geohgt,
           double *attr, char *serr)
 {
@@ -972,14 +1048,11 @@ static int32 eclipse_how( double tjd_ut, int32 ipl, char *starname, int32 ifl,
   int32 retc = 0;
   double te, d;
   double xs[6], xm[6], ls[6], lm[6], x1[6], x2[6];
-  double rmoon, rsun, rsplusrm, rsminusrm;
+  double rmoon, rmoon_u, rsun, rsplusrm, rsminusrm;
   double dctr;
   double drad;
   int32 iflag = SEFLG_EQUATORIAL | SEFLG_TOPOCTR | ifl;
   int32 iflagcart = iflag | SEFLG_XYZ;
-#if USE_AZ_NAV
-  double mdd, eps, sidt, armc;
-#endif
   double xh[6], hmin_appr;
   double lsun, lmoon, lctr, lsunleft, a, b, sc1, sc2;
   double geopos[3];
@@ -988,15 +1061,15 @@ static int32 eclipse_how( double tjd_ut, int32 ipl, char *starname, int32 ifl,
   geopos[0] = geolon;
   geopos[1] = geolat;
   geopos[2] = geohgt;
-  te = tjd_ut + swe_deltat_ex(tjd_ut, ifl, serr);
-  swe_set_topo(geolon, geolat, geohgt);
-  if (calc_planet_star(te, ipl, starname, iflag, ls, serr) == ERR)
+  te = tjd_ut + swe_ctx_deltat_ex(swed, tjd_ut, ifl, serr);
+  swe_ctx_set_topo(swed, geolon, geolat, geohgt);
+  if (calc_planet_star(swed, te, ipl, starname, iflag, ls, serr) == ERR)
     return ERR;
-  if (swe_calc(te, SE_MOON, iflag, lm, serr) == ERR)
+  if (swe_ctx_calc(swed, te, SE_MOON, iflag, lm, serr) == ERR)
     return ERR;
-  if (calc_planet_star(te, ipl, starname, iflagcart, xs, serr) == ERR)
+  if (calc_planet_star(swed, te, ipl, starname, iflagcart, xs, serr) == ERR)
     return ERR;
-  if (swe_calc(te, SE_MOON, iflagcart, xm, serr) == ERR)
+  if (swe_ctx_calc(swed, te, SE_MOON, iflagcart, xm, serr) == ERR)
     return ERR;
   /*
    * radius of planet disk in AU
@@ -1006,39 +1079,28 @@ static int32 eclipse_how( double tjd_ut, int32 ipl, char *starname, int32 ifl,
   else if (ipl < NDIAM)
     drad = pla_diam[ipl] / 2 / AUNIT;
   else if (ipl > SE_AST_OFFSET)
-    drad = swed.ast_diam / 2 * 1000 / AUNIT; /* km -> m -> AU */
+    drad = swed->ast_diam / 2 * 1000 / AUNIT; /* km -> m -> AU */
   else
     drad = 0;
   /* 
    * azimuth and altitude of sun or planet
    */
-#if USE_AZ_NAV   /* old */
-  eps = swi_epsiln(te, iflag);
-  if (iflag & SEFLG_NONUT)
-    sidt = swe_sidtime0(tjd_ut, eps * RADTODEG, 0) * 15;
-  else
-    sidt = swe_sidtime(tjd_ut) * 15;
-  armc = sidt + geolon;
-  mdd = swe_degnorm(ls[0] - armc);
-  xh[0] = swe_degnorm(mdd - 90);
-  xh[1] = ls[1];
-  xh[2] = ls[2];
-  swe_cotrans(xh, xh, 90 - geolat); /* azimuth from east, counterclock, via north */
-#else
-  swe_azalt(tjd_ut, SE_EQU2HOR, geopos, 0, 10, ls, xh); /* azimuth from south, clockwise, via west */
-#endif
+  swe_ctx_azalt(swed, tjd_ut, SE_EQU2HOR, geopos, 0, 10, ls, xh); /* azimuth from south, clockwise, via west */
   /* eclipse description */
   rmoon = asin(RMOON / lm[2]) * RADTODEG;
   rsun = asin(drad / ls[2]) * RADTODEG;
+  /* total or annular phase and ratio of the diameters with the lunar
+   * radius of the umbra (NASA; occultations too since 28-nov-2026) */
+  rmoon_u = rmoon * MOON_UMBRA_FACTOR;
   rsplusrm = rsun + rmoon;
-  rsminusrm = rsun - rmoon;
+  rsminusrm = rsun - rmoon_u;
   for (i = 0; i < 3; i++) {
     x1[i] = xs[i] / ls[2];
     x2[i] = xm[i] / lm[2];
   }
-  dctr = acos(swi_dot_prod_unit(x1, x2)) * RADTODEG;
-  /* 
-   * phase 
+  dctr = swi_vec_angle(x1, x2) * RADTODEG;
+  /*
+   * phase
    */
   if (dctr < rsminusrm)
     retc = SE_ECL_ANNULAR;
@@ -1049,13 +1111,13 @@ static int32 eclipse_how( double tjd_ut, int32 ipl, char *starname, int32 ifl,
   else {
     retc = 0;
     if (serr != NULL)
-      sprintf(serr, "no solar eclipse at tjd = %f", tjd_ut);
+      { char sj[40]; sprintf(serr, "no solar eclipse at tjd = %s", swi_fmt_double(tjd_ut, 6, sj)); }
   }
   /*
    * ratio of diameter of moon to that of sun
    */
   if (rsun > 0)
-    attr[1] = rmoon / rsun;
+    attr[1] = rmoon_u / rsun;
   else
     attr[1] = 0;
   /* 
@@ -1114,16 +1176,12 @@ static int32 eclipse_how( double tjd_ut, int32 ipl, char *starname, int32 ifl,
   hmin_appr = -(34.4556 + (1.75 + 0.37) * sqrt(geohgt)) / 60;	
   if (xh[1] + rsun + fabs(hmin_appr) >= 0 && retc) 
     retc |= SE_ECL_VISIBLE;	/* eclipse visible */
-#if USE_AZ_NAV   /* old */
-  attr[4] = swe_degnorm(90 - xh[0]); /* azimuth, from north, clockwise, via east */
-#else
   attr[4] = xh[0];	/* azimuth, from south, clockwise, via west */
-#endif
   attr[5] = xh[1]; /* height */
   attr[6] = xh[2]; /* height */
   if (ipl == SE_SUN && (starname == NULL || *starname == '\0')) {
     /* magnitude of solar eclipse according to NASA */
-    attr[8] = attr[0]; /* fraction of diameter occulted */
+    attr[8] = nasa_magnitude(attr); /* fraction of diameter occulted */
     if (retc & (SE_ECL_TOTAL | SE_ECL_ANNULAR))
       attr[8] = attr[1]; /* ratio between diameters of sun and moon */
     /* saros series and member */
@@ -1149,6 +1207,199 @@ static int32 eclipse_how( double tjd_ut, int32 ipl, char *starname, int32 ifl,
     }
   }
   return retc;
+}
+
+/* Approximate time of a new moon (k integer) or full moon (k + 0.5) with an
+ * eclipse season test, after Meeus (German edition, p. 381); used by the
+ * searches for solar eclipses, occultations at a place and lunar eclipses
+ * (until 3.01 three copies). Returns FALSE if no eclipse is possible
+ * (argument of latitude F between 21 and 159 deg, or the same plus 180);
+ * else the time arguments T..T4, F (deg), the approximate time tjd, the
+ * anomalies M and Mm (deg) and the eccentricity factor E. */
+static AS_BOOL meeus_syzygy(double k, double *T, double *T2, double *T3, double *T4, double *F, double *tjd, double *M, double *Mm, double *E)
+{
+  double Ff;
+  *T = k / 1236.85;
+  *T2 = *T * *T; *T3 = *T2 * *T; *T4 = *T3 * *T;
+  Ff = *F = swe_degnorm(160.7108 + 390.67050274 * k
+               - 0.0016341 * *T2
+               - 0.00000227 * *T3
+               + 0.000000011 * *T4);
+  if (Ff > 180)
+    Ff -= 180;
+  if (Ff > 21 && Ff < 159)
+    return FALSE;
+  *tjd = 2451550.09765 + 29.530588853 * k
+                      + 0.0001337 * *T2
+                      - 0.000000150 * *T3
+                      + 0.00000000073 * *T4;
+  *M = swe_degnorm(2.5534 + 29.10535669 * k
+                      - 0.0000218 * *T2
+                      - 0.00000011 * *T3);
+  *Mm = swe_degnorm(201.5643 + 385.81693528 * k
+                      + 0.1017438 * *T2
+                      + 0.00001239 * *T3
+                      + 0.000000058 * *T4);
+  *E = 1 - 0.002516 * *T - 0.0000074 * *T2;
+  return TRUE;
+}
+
+/* global search for a solar eclipse or an occultation by the Moon, after
+ * the maximum tjd and the type retflag are known: times of the contacts
+ * (begin/end of the eclipse, of totality, of the center line), detection
+ * of annular-total eclipses, maximum at local apparent noon; dtb is the
+ * first step of the contact iteration (until 3.01 a copy in each search).
+ * Returns retflag, or ERR; *rejected TRUE if the eclipse found is of a type
+ * not wanted (the caller then searches the next one). */
+static int32 ecl_glob_contacts(struct swe_data *swed, int32 ipl, char *starname, int32 ifl, int32 iflag, int32 ifltype, int32 retflag, double tjd, double tjds, double dtb, double *tret, AS_BOOL *rejected, char *serr)
+{
+  int i, j, k, m, n, o, i1 = 0, i2 = 0;
+  int32 retflag2 = 0;
+  double de = EARTH_RADIUS / 1000, a;
+  double t, tt, dt, dta;
+  double ls[6], lm[6];
+  double dcore[10];
+  double dc[3];
+  double twohr = 2.0 / 24.0;
+  double dt1 = 0, dt2 = 0;
+  double geopos[20];
+  *rejected = FALSE;
+  /* 
+   * n = 0: times of eclipse begin and end 
+   * n = 1: times of totality begin and end 
+   * n = 2: times of center line begin and end 
+   */
+  if (retflag & SE_ECL_PARTIAL)
+    o = 0;
+  else if (retflag & SE_ECL_NONCENTRAL)
+    o = 1;
+  else 
+    o = 2;
+  dta = twohr;
+  for (n = 0; n <= o; n++) {
+    if (n == 0) {
+      /*dc[1] = dcore[3] / 2 + de - dcore[1];*/
+      i1 = 2; i2 = 3;
+    } else if (n == 1) {
+      if (retflag & SE_ECL_PARTIAL)
+        continue;
+      i1 = 4; i2 = 5;
+    } else if (n == 2) {
+      if (retflag & SE_ECL_NONCENTRAL)
+        continue;
+      i1 = 6; i2 = 7;
+    }
+    for (i = 0, t = tjd - dta; i <= 2; i += 1, t += dta) {
+      if ((retflag2 = eclipse_where(swed, t, ipl, starname, ifl, geopos, dcore, serr)) == ERR)
+        return retflag2;
+      if (n == 0)
+        dc[i] = dcore[4] / 2 + de / dcore[5] - dcore[2];
+      else if (n == 1)
+        dc[i] = fabs(dcore[3]) / 2 + de / dcore[6] - dcore[2];
+      else if (n == 2)
+        dc[i] = de / dcore[6] - dcore[2];
+    }
+    find_zero(dc[0], dc[1], dc[2], dta, &dt1, &dt2);
+    tret[i1] = tjd + dt1 + dta;
+    tret[i2] = tjd + dt2 + dta;
+    for (m = 0, dt = dtb; m < 3; m++, dt /= 3) {
+      for (j = i1; j <= i2; j += (i2 - i1)) {
+        for (i = 0, t = tret[j] - dt; i < 2; i++, t += dt) {
+          if ((retflag2 = eclipse_where(swed, t, ipl, starname, ifl, geopos, dcore, serr)) == ERR)
+            return retflag2;
+          if (n == 0)
+            dc[i] = dcore[4] / 2 + de / dcore[5] - dcore[2];
+          else if (n == 1)
+            dc[i] = fabs(dcore[3]) / 2 + de / dcore[6] - dcore[2];
+          else if (n == 2)
+            dc[i] = de / dcore[6] - dcore[2];
+        }
+        dt1 = dc[1] / ((dc[1] - dc[0]) / dt);
+        tret[j] -= dt1;
+      }
+    }
+  }
+  /*
+   * annular-total eclipses
+   */
+  if (retflag & SE_ECL_TOTAL) {
+    if ((retflag2 = eclipse_where(swed, tret[0], ipl, starname, ifl, geopos, dcore, serr)) == ERR)
+      return retflag2;
+    dc[0] = *dcore;
+    if ((retflag2 = eclipse_where(swed, tret[4], ipl, starname, ifl, geopos, dcore, serr)) == ERR)
+      return retflag2;
+    dc[1] = *dcore;
+    if ((retflag2 = eclipse_where(swed, tret[5], ipl, starname, ifl, geopos, dcore, serr)) == ERR)
+      return retflag2;
+    dc[2] = *dcore;
+    /* the maximum is always total, and there is either one or
+     * to times before and after, when the core shadow becomes
+     * zero and totality changes into annularity or vice versa.
+     */
+    if (dc[0] * dc[1] < 0 || dc[0] * dc[2] < 0) {
+      retflag |= SE_ECL_ANNULAR_TOTAL;
+      retflag &= ~SE_ECL_TOTAL;
+    } 
+  } 
+  /* if eclipse is given but not wanted: */
+  if (!(ifltype & SE_ECL_TOTAL) && (retflag & SE_ECL_TOTAL)) {
+    *rejected = TRUE;
+    return retflag;
+  }
+  /* if annular_total eclipse is given but not wanted: */
+  if (!(ifltype & SE_ECL_ANNULAR_TOTAL) && (retflag & SE_ECL_ANNULAR_TOTAL)) {
+    *rejected = TRUE;
+    return retflag;
+  }
+  /*
+   * time of maximum eclipse at local apparent noon
+   */
+  /* first, find out, if there is a solar transit 
+   * between begin and end of eclipse */
+  k = 2;
+  for (i = 0; i < 2; i++) {
+    j = i + k;
+    tt = tret[j] + swe_ctx_deltat_ex(swed, tret[j], ifl, serr);
+    if (calc_planet_star(swed, tt, ipl, starname, iflag, ls, serr) == ERR)
+        return ERR;
+    if (swe_ctx_calc(swed, tt, SE_MOON, iflag, lm, serr) == ERR)
+        return ERR;
+    dc[i] = swe_degnorm(ls[0] - lm[0]);
+    if (dc[i] > 180)
+      dc[i] -= 360;
+  }
+  if (dc[0] * dc[1] >= 0)	/* no transit */
+    tret[1] = 0;
+  else {
+    tjd = tjds;
+    dt = 0.1;
+    dt1 = (tret[3] - tret[2]) / 2.0;
+    if (dt1 < dt)
+      dt = dt1 / 2.0;
+    for (j = 0; 
+        dt > 0.01;
+        j++, dt /= 3) {
+      for (i = 0, t = tjd; i <= 1; i++, t -= dt) {
+        tt = t + swe_ctx_deltat_ex(swed, t, ifl, serr);
+        if (calc_planet_star(swed, tt, ipl, starname, iflag, ls, serr) == ERR)
+          return ERR;
+        if (swe_ctx_calc(swed, tt, SE_MOON, iflag, lm, serr) == ERR)
+          return ERR;
+        dc[i] = swe_degnorm(ls[0] - lm[0]);
+        if (dc[i] > 180)
+          dc[i] -= 360;
+        if (dc[i] > 180)
+          dc[i] -= 360;
+      }
+      a = (dc[1] - dc[0]) / dt;
+      if (a < 1e-10)
+        break;
+      dt1 = dc[0] / a;
+      tjd += dt1;
+    }
+    tret[1] = tjd;
+  }
+  return retflag;
 }
 
 /* When is the next solar eclipse anywhere on earth?
@@ -1182,31 +1433,39 @@ static int32 eclipse_how( double tjd_ut, int32 ipl, char *starname, int32 ifl,
  *         declare as tret[10] at least!
  *
  */
-int32 CALL_CONV swe_sol_eclipse_when_glob(double tjd_start, int32 ifl, int32 ifltype,
+static int32 sol_eclipse_when_glob_body(struct swe_data *swed, double tjd_start, int32 ifl, int32 ifltype,
      double *tret, int32 backward, char *serr)
 {
-  int i, j, k, m, n, o, i1 = 0, i2 = 0;
+  int i;
+  AS_BOOL rejected;
   int32 retflag = 0, retflag2 = 0;
-  double de = 6378.140, a;
-  double t, tt, tjd, tjds, dt, dtint, dta, dtb;
+  double t, tjd, tjds, dt, dtint;
   double T, T2, T3, T4, K, M, Mm;
   double E, Ff;
-  double xs[6], xm[6], ls[6], lm[6];
-  double rmoon, rsun, dcore[10];
+  double xs[6], xm[6];
+  double dcore[10];
   double dc[3], dctr;
-  double twohr = 2.0 / 24.0;
   double tenmin = 10.0 / 24.0 / 60.0;
-  double dt1 = 0, dt2 = 0;
   double geopos[20], attr[20];
   double dtstart, dtdiv;
-  double xa[6], xb[6];
   int direction = 1;
   AS_BOOL dont_times = FALSE;
   int32 iflag, iflagcart;
   ifl &= SEFLG_EPHMASK; 
-  swi_set_tid_acc(tjd_start, ifl, 0, serr);
+  swi_set_tid_acc(swed, tjd_start, ifl, 0, serr);
   iflag = SEFLG_EQUATORIAL | ifl;
   iflagcart = iflag | SEFLG_XYZ;
+  // SE_ECL_PENUMBRAL is a type of lunar eclipses; removed before the checks
+  // below (since 3.02; until 3.01 such a request searched to the end of the
+  // ephemeris)
+  if (ifltype & SE_ECL_PENUMBRAL) {
+    ifltype &= ~SE_ECL_PENUMBRAL;
+    if (ifltype == 0) {
+      if (serr != NULL)
+        strcpy(serr, "penumbral solar eclipses do not exist");
+      return ERR;
+    }
+  }
   if (ifltype == (SE_ECL_PARTIAL | SE_ECL_CENTRAL)) {
     if (serr != NULL)
       strcpy(serr, "central partial eclipses do not exist");
@@ -1220,10 +1479,25 @@ int32 CALL_CONV swe_sol_eclipse_when_glob(double tjd_start, int32 ifl, int32 ifl
   if (ifltype == 0)
     ifltype = SE_ECL_TOTAL | SE_ECL_ANNULAR | SE_ECL_PARTIAL
            | SE_ECL_ANNULAR_TOTAL | SE_ECL_NONCENTRAL | SE_ECL_CENTRAL;
-  if (ifltype == SE_ECL_TOTAL || ifltype == SE_ECL_ANNULAR || ifltype == SE_ECL_ANNULAR_TOTAL)
-    ifltype |= (SE_ECL_NONCENTRAL | SE_ECL_CENTRAL);
-  if (ifltype == SE_ECL_PARTIAL)
-    ifltype |= SE_ECL_NONCENTRAL;
+  /* without an eclipse type, all types possible with SE_ECL_CENTRAL or
+   * SE_ECL_NONCENTRAL are wanted (until 27-nov-2026 SE_ECL_CENTRAL alone or
+   * SE_ECL_NONCENTRAL alone searched to the end of the ephemeris) */
+  if (!(ifltype & (SE_ECL_TOTAL | SE_ECL_ANNULAR | SE_ECL_ANNULAR_TOTAL | SE_ECL_PARTIAL))) {
+    if (ifltype & SE_ECL_CENTRAL)
+      ifltype |= (SE_ECL_TOTAL | SE_ECL_ANNULAR | SE_ECL_ANNULAR_TOTAL);
+    if (ifltype & SE_ECL_NONCENTRAL)
+      ifltype |= (SE_ECL_TOTAL | SE_ECL_ANNULAR | SE_ECL_PARTIAL);
+  }
+  /* without SE_ECL_CENTRAL and SE_ECL_NONCENTRAL, any of them is wanted;
+   * until 27-nov-2026 this was done only for a single eclipse type, and a
+   * combination such as SE_ECL_TOTAL | SE_ECL_ANNULAR found no eclipse at all
+   * (the search ran to the end of the ephemeris) */
+  if (!(ifltype & (SE_ECL_CENTRAL | SE_ECL_NONCENTRAL))) {
+    if (ifltype & (SE_ECL_TOTAL | SE_ECL_ANNULAR | SE_ECL_ANNULAR_TOTAL))
+      ifltype |= (SE_ECL_NONCENTRAL | SE_ECL_CENTRAL);
+    if (ifltype & SE_ECL_PARTIAL)
+      ifltype |= SE_ECL_NONCENTRAL;
+  }
   if (backward)
     direction = -1;
   K = (int) ((tjd_start - J2000) / 365.2425 * 12.3685);
@@ -1233,39 +1507,23 @@ next_try:
   dont_times = FALSE;
   for (i = 0; i <= 9; i++)
     tret[i] = 0;
-  T = K / 1236.85;
-  T2 = T * T; T3 = T2 * T; T4 = T3 * T;
-  Ff = swe_degnorm(160.7108 + 390.67050274 * K
-               - 0.0016341 * T2
-               - 0.00000227 * T3
-               + 0.000000011 * T4);
-  if (Ff > 180)
-    Ff -= 180;
-  if (Ff > 21 && Ff < 159) { 	/* no eclipse possible */
+  if (! meeus_syzygy(K, &T, &T2, &T3, &T4, &Ff, &tjd, &M, &Mm, &E)) { 	/* no eclipse possible */
     K += direction;
     goto next_try;
   }
-  /* approximate time of geocentric maximum eclipse
-   * formula from Meeus, German, p. 381 */
-  tjd = 2451550.09765 + 29.530588853 * K
-                      + 0.0001337 * T2
-                      - 0.000000150 * T3
-                      + 0.00000000073 * T4;
-  M = swe_degnorm(2.5534 + 29.10535669 * K
-                      - 0.0000218 * T2
-                      - 0.00000011 * T3);
-  Mm = swe_degnorm(201.5643 + 385.81693528 * K
-                      + 0.1017438 * T2
-                      + 0.00001239 * T3
-                      + 0.000000058 * T4);
-  E = 1 - 0.002516 * T - 0.0000074 * T2;
   M *= DEGTORAD;
   Mm *= DEGTORAD;
   tjd = tjd - 0.4075 * sin(Mm)
             + 0.1721 * E * sin(M);
-  /* 
-   * time of maximum eclipse (if eclipse) = 
-   * minimum geocentric angle between sun and moon edges.
+  /*
+   * time of maximum eclipse (if eclipse) =
+   * minimum distance of the geocentre from the axis of the moon's shadow.
+   * (Until 27-nov-2026: minimum geocentric angle between sun and moon
+   * edges; the apparent radii change with the distances, which shifted the
+   * maximum from NASA's "greatest eclipse". Over 1 - 3500 CE the old
+   * maximum differs by up to 3.8 s in central eclipses and by up to 10.4 s
+   * in very shallow partial ones, e.g. 12 Oct 1624 (gamma 1.5466): old
+   * 8:53:44 TT, new 8:53:55 TT = NASA's TD of greatest eclipse.)
    * After this time has been determined, check
    * whether or not an eclipse is taking place with
    * the functions eclipse_where() and _how().
@@ -1274,40 +1532,29 @@ next_try:
   if (tjd < 2000000 || tjd > 2500000)
     dtstart = 5;
   dtdiv = 4;
-  for (dt = dtstart; 
-       dt > 0.0001; 
+  for (dt = dtstart;
+       dt > 0.0001;
        dt /= dtdiv) {
     for (i = 0, t = tjd - dt; i <= 2; i++, t += dt) {
-      if (swe_calc(t, SE_SUN, iflag, ls, serr) == ERR)
+      if (swe_ctx_calc(swed, t, SE_SUN, iflagcart, xs, serr) == ERR)
         return ERR;
-      if (swe_calc(t, SE_MOON, iflag, lm, serr) == ERR)
+      if (swe_ctx_calc(swed, t, SE_MOON, iflagcart, xm, serr) == ERR)
         return ERR;
-      if (swe_calc(t, SE_SUN, iflagcart, xs, serr) == ERR)
-        return ERR;
-      if (swe_calc(t, SE_MOON, iflagcart, xm, serr) == ERR)
-        return ERR;
-      for (m = 0; m < 3; m++) {
-        xa[m] = xs[m] / ls[2];
-        xb[m] = xm[m] / lm[2];
-      }
-      dc[i] = acos(swi_dot_prod_unit(xa, xb)) * RADTODEG;
-      rmoon = asin(RMOON / lm[2]) * RADTODEG;
-      rsun = asin(RSUN / ls[2]) * RADTODEG;
-      dc[i] -= (rmoon + rsun);
+      dc[i] = shadow_axis_dist2(xs, xm);
     }
     find_maximum(dc[0], dc[1], dc[2], dt, &dtint, &dctr);
     tjd += dtint + dt;
   }
-  tjds = tjd - swe_deltat_ex(tjd, ifl, serr);
-  tjds = tjd - swe_deltat_ex(tjds, ifl, serr);
-  tjds = tjd = tjd - swe_deltat_ex(tjds, ifl, serr);
-  if ((retflag = eclipse_where(tjd, SE_SUN, NULL, ifl, geopos, dcore, serr)) == ERR)
+  tjds = tjd - swe_ctx_deltat_ex(swed, tjd, ifl, serr);
+  tjds = tjd - swe_ctx_deltat_ex(swed, tjds, ifl, serr);
+  tjds = tjd = tjd - swe_ctx_deltat_ex(swed, tjds, ifl, serr);
+  if ((retflag = eclipse_where(swed, tjd, SE_SUN, NULL, ifl, geopos, dcore, serr)) == ERR)
     return retflag;
   retflag2 = retflag;
     /* in extreme cases _where() returns no eclipse, where there is
      * actually a very small one, therefore call _how() with the
      * coordinates returned by _where(): */
-  if ((retflag2 = eclipse_how(tjd, SE_SUN, NULL, ifl, geopos[0], geopos[1], 0, attr, serr)) == ERR)
+  if ((retflag2 = eclipse_how(swed, tjd, SE_SUN, NULL, ifl, geopos[0], geopos[1], 0, attr, serr)) == ERR)
     return retflag2;
   if (retflag2 == 0) {
     K += direction;
@@ -1323,7 +1570,7 @@ next_try:
    * eclipse type, SE_ECL_TOTAL, _ANNULAR, etc.
    * SE_ECL_ANNULAR_TOTAL will be discovered later
    */
-  if ((retflag = eclipse_where(tjd, SE_SUN, NULL, ifl, geopos, dcore, serr)) == ERR)
+  if ((retflag = eclipse_where(swed, tjd, SE_SUN, NULL, ifl, geopos, dcore, serr)) == ERR)
     return retflag;
   if (retflag == 0) {	/* can happen with extremely small percentage */
     retflag = SE_ECL_PARTIAL | SE_ECL_NONCENTRAL;
@@ -1360,141 +1607,12 @@ next_try:
   }
   if (dont_times)
     goto end_search_global;
-  /* 
-   * n = 0: times of eclipse begin and end 
-   * n = 1: times of totality begin and end 
-   * n = 2: times of center line begin and end 
-   */
-  if (retflag & SE_ECL_PARTIAL)
-    o = 0;
-  else if (retflag & SE_ECL_NONCENTRAL)
-    o = 1;
-  else 
-    o = 2;
-  dta = twohr;
-  dtb = tenmin / 3.0;
-  for (n = 0; n <= o; n++) {
-    if (n == 0) {
-      /*dc[1] = dcore[3] / 2 + de - dcore[1];*/
-      i1 = 2; i2 = 3;
-    } else if (n == 1) {
-      if (retflag & SE_ECL_PARTIAL)
-        continue;
-      i1 = 4; i2 = 5;
-    } else if (n == 2) {
-      if (retflag & SE_ECL_NONCENTRAL)
-        continue;
-      i1 = 6; i2 = 7;
-    }
-    for (i = 0, t = tjd - dta; i <= 2; i += 1, t += dta) {
-      if ((retflag2 = eclipse_where(t, SE_SUN, NULL, ifl, geopos, dcore, serr)) == ERR)
-        return retflag2;
-      if (n == 0)
-        dc[i] = dcore[4] / 2 + de / dcore[5] - dcore[2];
-      else if (n == 1)
-        dc[i] = fabs(dcore[3]) / 2 + de / dcore[6] - dcore[2];
-      else if (n == 2)
-        dc[i] = de / dcore[6] - dcore[2];
-    }
-    find_zero(dc[0], dc[1], dc[2], dta, &dt1, &dt2);
-    tret[i1] = tjd + dt1 + dta;
-    tret[i2] = tjd + dt2 + dta;
-    for (m = 0, dt = dtb; m < 3; m++, dt /= 3) {
-      for (j = i1; j <= i2; j += (i2 - i1)) {
-        for (i = 0, t = tret[j] - dt; i < 2; i++, t += dt) {
-          if ((retflag2 = eclipse_where(t, SE_SUN, NULL, ifl, geopos, dcore, serr)) == ERR)
-            return retflag2;
-          if (n == 0)
-            dc[i] = dcore[4] / 2 + de / dcore[5] - dcore[2];
-          else if (n == 1)
-            dc[i] = fabs(dcore[3]) / 2 + de / dcore[6] - dcore[2];
-          else if (n == 2)
-            dc[i] = de / dcore[6] - dcore[2];
-        }
-        dt1 = dc[1] / ((dc[1] - dc[0]) / dt);
-        tret[j] -= dt1;
-      }
-    }
-  }
-  /*
-   * annular-total eclipses
-   */
-  if (retflag & SE_ECL_TOTAL) {
-    if ((retflag2 = eclipse_where(tret[0], SE_SUN, NULL, ifl, geopos, dcore, serr)) == ERR)
-      return retflag2;
-    dc[0] = *dcore;
-    if ((retflag2 = eclipse_where(tret[4], SE_SUN, NULL, ifl, geopos, dcore, serr)) == ERR)
-      return retflag2;
-    dc[1] = *dcore;
-    if ((retflag2 = eclipse_where(tret[5], SE_SUN, NULL, ifl, geopos, dcore, serr)) == ERR)
-      return retflag2;
-    dc[2] = *dcore;
-    /* the maximum is always total, and there is either one or
-     * to times before and after, when the core shadow becomes
-     * zero and totality changes into annularity or vice versa.
-     */
-    if (dc[0] * dc[1] < 0 || dc[0] * dc[2] < 0) {
-      retflag |= SE_ECL_ANNULAR_TOTAL;
-      retflag &= ~SE_ECL_TOTAL;
-    } 
-  } 
-  /* if eclipse is given but not wanted: */
-  if (!(ifltype & SE_ECL_TOTAL) && (retflag & SE_ECL_TOTAL)) {
+  retflag = ecl_glob_contacts(swed, SE_SUN, NULL, ifl, iflag, ifltype, retflag, tjd, tjds, tenmin / 3.0, tret, &rejected, serr);
+  if (retflag == ERR)
+    return ERR;
+  if (rejected) {
     K += direction;
     goto next_try;
-  }
-  /* if annular_total eclipse is given but not wanted: */
-  if (!(ifltype & SE_ECL_ANNULAR_TOTAL) && (retflag & SE_ECL_ANNULAR_TOTAL)) {
-    K += direction;
-    goto next_try;
-  }
-  /*
-   * time of maximum eclipse at local apparent noon
-   */
-  /* first, find out, if there is a solar transit 
-   * between begin and end of eclipse */
-  k = 2;
-  for (i = 0; i < 2; i++) {
-    j = i + k;
-    tt = tret[j] + swe_deltat_ex(tret[j], ifl, serr);
-    if (swe_calc(tt, SE_SUN, iflag, ls, serr) == ERR)
-        return ERR;
-    if (swe_calc(tt, SE_MOON, iflag, lm, serr) == ERR)
-        return ERR;
-    dc[i] = swe_degnorm(ls[0] - lm[0]);
-    if (dc[i] > 180)
-      dc[i] -= 360;
-  }
-  if (dc[0] * dc[1] >= 0)	/* no transit */
-    tret[1] = 0;
-  else {
-    tjd = tjds;
-    dt = 0.1;
-    dt1 = (tret[3] - tret[2]) / 2.0;
-    if (dt1 < dt)
-      dt = dt1 / 2.0;
-    for (j = 0; 
-        dt > 0.01;
-        j++, dt /= 3) {
-      for (i = 0, t = tjd; i <= 1; i++, t -= dt) {
-        tt = t + swe_deltat_ex(t, ifl, serr);
-        if (swe_calc(tt, SE_SUN, iflag, ls, serr) == ERR)
-          return ERR;
-        if (swe_calc(tt, SE_MOON, iflag, lm, serr) == ERR)
-          return ERR;
-        dc[i] = swe_degnorm(ls[0] - lm[0]);
-        if (dc[i] > 180)
-          dc[i] -= 360;
-        if (dc[i] > 180)
-          dc[i] -= 360;
-      }
-      a = (dc[1] - dc[0]) / dt;
-      if (a < 1e-10)
-        break;
-      dt1 = dc[0] / a;
-      tjd += dt1;
-    }
-    tret[1] = tjd;
   }
 end_search_global:
   return retflag;
@@ -1513,6 +1631,25 @@ end_search_global:
    * the minimum of core shadow diameter.
    */
 }
+
+/* keeps the geographic position of the caller (since 3.01.00), see
+ * swi_topo_save() */
+int32 CALL_CONV swe_ctx_sol_eclipse_when_glob(struct swe_data *swed, double tjd_start, int32 ifl, int32 ifltype, double *tret, int32 backward, char *serr)
+{
+  struct topo_save ts;
+  int32 retc;
+  swi_topo_save(swed, &ts);
+  retc = sol_eclipse_when_glob_body(swed, tjd_start, ifl, ifltype, tret, backward, serr);
+  swi_topo_restore(swed, &ts);
+  return retc;
+}
+
+int32 CALL_CONV swe_sol_eclipse_when_glob(double tjd_start, int32 ifl, int32 ifltype,
+     double *tret, int32 backward, char *serr)
+{
+  return swe_ctx_sol_eclipse_when_glob(&swed, tjd_start, ifl, ifltype, tret, backward, serr);
+}
+
 
 /* When is the next lunar occultation anywhere on earth?
  * This function also finds solar eclipses, but is less efficient
@@ -1569,21 +1706,20 @@ end_search_global:
  *         declare as tret[10] at least!
  *
  */
-int32 CALL_CONV swe_lun_occult_when_glob(
+int32 CALL_CONV swe_ctx_lun_occult_when_glob(struct swe_data *swed, 
      double tjd_start, int32 ipl, char *starname, int32 ifl, int32 ifltype,
      double *tret, int32 backward, char *serr)
 {
-  int i, j, k, m, n, o, i1, i2;
+  int i;
+  AS_BOOL rejected;
   int32 retflag = 0, retflag2 = 0;
-  double de = 6378.140, a;
-  double t, tt, tjd = 0, tjds, dt, dtint, dta, dtb;
+  double t, tjd = 0, tjds, dt, dtint;
   double drad, dl;
   double xs[6], xm[6], ls[6], lm[6];
-  double rmoon, rsun, dcore[10];
+  double dcore[10];
   double dc[20], dctr;
-  double twohr = 2.0 / 24.0;
   double tenmin = 10.0 / 24.0 / 60.0;
-  double dt1 = 0, dt2 = 0, dadd2 = 1;
+  double dadd2 = 1;
   double geopos[20];
   double dtstart, dtdiv;
   int direction = 1;
@@ -1591,6 +1727,7 @@ int32 CALL_CONV swe_lun_occult_when_glob(
   int32 iflag, iflagcart;
   AS_BOOL dont_times = FALSE;
   int32 one_try = backward & SE_ECL_ONE_TRY;
+  AS_BOOL is_sun;
   if (ipl < 0) ipl = 0;
 /*if (backward & SEI_OCC_FAST)
     dont_times = TRUE; */
@@ -1598,20 +1735,35 @@ int32 CALL_CONV swe_lun_occult_when_glob(
    * are treated as calls for Pluto as main body SE_PLUTO */
   if (ipl == SE_AST_OFFSET + 134340)
     ipl = SE_PLUTO;
-  ifl &= SEFLG_EPHMASK; 
-  swi_set_tid_acc(tjd_start, ifl, 0, serr);
+  // the occulted body is the Sun (solar eclipse), not a fixed star
+  is_sun = (ipl == SE_SUN && (starname == NULL || *starname == '\0'));
+  ifl &= SEFLG_EPHMASK;
+  swi_set_tid_acc(swed, tjd_start, ifl, 0, serr);
   iflag = SEFLG_EQUATORIAL | ifl;
   iflagcart = iflag | SEFLG_XYZ;
   backward &= 1L;
   /* 
    * initializations 
    */
+  // SE_ECL_PENUMBRAL is a type of lunar eclipses; removed before the checks
+  // below (since 3.02; until 3.01 such a request searched to the end of the
+  // ephemeris)
+  if (ifltype & SE_ECL_PENUMBRAL) {
+    ifltype &= ~SE_ECL_PENUMBRAL;
+    if (ifltype == 0) {
+      if (serr != NULL)
+        strcpy(serr, "penumbral occultations do not exist");
+      return ERR;
+    }
+  }
   if (ifltype == (SE_ECL_PARTIAL | SE_ECL_CENTRAL)) {
     if (serr != NULL)
       strcpy(serr, "central partial eclipses do not exist");
     return ERR;
   }
-  if (ipl != SE_SUN) {
+  // a fixed star is given by starname, ipl is then 0 = SE_SUN; until 3.01
+  // annular occultations of stars were searched to the end of the ephemeris
+  if (!is_sun) {
     ifltype2 = (ifltype & ~(SE_ECL_NONCENTRAL | SE_ECL_CENTRAL));
     if (ifltype2 == SE_ECL_ANNULAR || ifltype == SE_ECL_ANNULAR_TOTAL) {
       if (serr != NULL)
@@ -1619,17 +1771,49 @@ int32 CALL_CONV swe_lun_occult_when_glob(
       return ERR;
     }
   }
-  if (ipl != SE_SUN && (ifltype & (SE_ECL_ANNULAR | SE_ECL_ANNULAR_TOTAL)))
+  if (!is_sun && (ifltype & (SE_ECL_ANNULAR | SE_ECL_ANNULAR_TOTAL)))
     ifltype &= ~(SE_ECL_ANNULAR|SE_ECL_ANNULAR_TOTAL);
+  // again after the annular types have been removed (since 3.02)
+  if (ifltype == (SE_ECL_PARTIAL | SE_ECL_CENTRAL)) {
+    if (serr != NULL)
+      strcpy(serr, "central partial eclipses do not exist");
+    return ERR;
+  }
+  // a fixed star is a point source: no partial occultations; alone an
+  // error, combined with other types ignored, as the annular types (since
+  // 3.02, agreed by Dieter Koch; until 3.01 the search for Regulus found an
+  // event only in the year 8405)
+  if (!is_sun && starname != NULL && *starname != '\0' && (ifltype & SE_ECL_PARTIAL)) {
+    ifltype2 = (ifltype & ~(SE_ECL_NONCENTRAL | SE_ECL_CENTRAL));
+    if (ifltype2 == SE_ECL_PARTIAL) {
+      if (serr != NULL)
+        sprintf(serr, "partial occultations do not exist for fixed stars (%s)", starname);
+      return ERR;
+    }
+    ifltype &= ~SE_ECL_PARTIAL;
+  }
   if (ifltype == 0) {
     ifltype = SE_ECL_TOTAL | SE_ECL_PARTIAL | SE_ECL_NONCENTRAL | SE_ECL_CENTRAL;
-    if (ipl == SE_SUN) 
+    if (is_sun)
       ifltype |= (SE_ECL_ANNULAR | SE_ECL_ANNULAR_TOTAL);
   }
-  if (ifltype & (SE_ECL_TOTAL | SE_ECL_ANNULAR | SE_ECL_ANNULAR_TOTAL))
-    ifltype |= (SE_ECL_NONCENTRAL | SE_ECL_CENTRAL);
-  if (ifltype & SE_ECL_PARTIAL)
-    ifltype |= SE_ECL_NONCENTRAL;
+  /* as in swe_sol_eclipse_when_glob(): without an eclipse type, all types
+   * possible with SE_ECL_CENTRAL or SE_ECL_NONCENTRAL; without both of these,
+   * any of them. Until 27-nov-2026 both were always added, so that
+   * SE_ECL_TOTAL | SE_ECL_CENTRAL also found non-central occultations, and
+   * SE_ECL_CENTRAL alone searched to the end of the ephemeris. */
+  if (!(ifltype & (SE_ECL_TOTAL | SE_ECL_ANNULAR | SE_ECL_ANNULAR_TOTAL | SE_ECL_PARTIAL))) {
+    if (ifltype & SE_ECL_CENTRAL)
+      ifltype |= SE_ECL_TOTAL | (is_sun ? (SE_ECL_ANNULAR | SE_ECL_ANNULAR_TOTAL) : 0);
+    if (ifltype & SE_ECL_NONCENTRAL)
+      ifltype |= SE_ECL_TOTAL | SE_ECL_PARTIAL | (is_sun ? SE_ECL_ANNULAR : 0);
+  }
+  if (!(ifltype & (SE_ECL_CENTRAL | SE_ECL_NONCENTRAL))) {
+    if (ifltype & (SE_ECL_TOTAL | SE_ECL_ANNULAR | SE_ECL_ANNULAR_TOTAL))
+      ifltype |= (SE_ECL_NONCENTRAL | SE_ECL_CENTRAL);
+    if (ifltype & SE_ECL_PARTIAL)
+      ifltype |= SE_ECL_NONCENTRAL;
+  }
   retflag = 0;
   for (i = 0; i <= 9; i++)
     tret[i] = 0;
@@ -1638,7 +1822,7 @@ int32 CALL_CONV swe_lun_occult_when_glob(
   t = tjd_start;
   tjd = t;
 next_try:
-  if (calc_planet_star(t, ipl, starname, ifl, ls, serr) == ERR)
+  if (calc_planet_star(swed, t, ipl, starname, ifl, ls, serr) == ERR)
       return ERR;
   /* fixed stars with an ecliptic latitude > 7  or < -7 cannot have 
    * an occultation. Even lunar parallax andd proper motion of star
@@ -1648,7 +1832,7 @@ next_try:
       sprintf(serr, "occultation never occurs: star %s has ecl. lat. %.1f", starname, ls[1]);
     return ERR;
   }
-  if (swe_calc(t, SE_MOON, ifl, lm, serr) == ERR)
+  if (swe_ctx_calc(swed, t, SE_MOON, ifl, lm, serr) == ERR)
       return ERR;
   dl = swe_degnorm(ls[0] - lm[0]);
   if (direction < 0)
@@ -1656,9 +1840,9 @@ next_try:
   /* get rough conjunction in ecliptic longitude */
   while (fabs(dl) > 0.1) {
     t += dl / 13;
-    if (calc_planet_star(t, ipl, starname, ifl, ls, serr) == ERR)
+    if (calc_planet_star(swed, t, ipl, starname, ifl, ls, serr) == ERR)
 	return ERR;
-    if (swe_calc(t, SE_MOON, ifl, lm, serr) == ERR)
+    if (swe_ctx_calc(swed, t, SE_MOON, ifl, lm, serr) == ERR)
 	return ERR;
     dl = swe_degnorm(ls[0] - lm[0]);
     if (dl > 180) dl -= 360;
@@ -1676,48 +1860,35 @@ next_try:
     goto next_try;
   }
   /*
-   * radius of planet disk in AU
-   */
-  if (starname != NULL && *starname != '\0')
-    drad = 0;
-  else if (ipl < NDIAM)
-    drad = pla_diam[ipl] / 2 / AUNIT;
-  else if (ipl > SE_AST_OFFSET)
-    drad = swed.ast_diam / 2 * 1000 / AUNIT; /* km -> m -> AU */
-  else
-    drad = 0;
-  /* 
-   * time of maximum eclipse (if eclipse) = 
-   * minimum geocentric angle between sun and moon edges.
+   * time of maximum occultation (if occultation) =
+   * minimum distance of the geocentre from the axis of the moon's shadow,
+   * i.e. from the line through the body and the moon.
+   * (Until 27-nov-2026: minimum geocentric angle between the edges of the
+   * body and the moon; the apparent radii change with the distances, which
+   * shifted the maximum by up to 6 s. The radius of the body was needed
+   * only for this.)
    * After this time has been determined, check
    * whether or not an eclipse is taking place with
    * the functions eclipse_where() and _how().
    */
   dtstart = dadd2; /* originally 1 */
   dtdiv = 3;
-  for (dt = dtstart; 
-       dt > 0.0001; 
+  for (dt = dtstart;
+       dt > 0.0001;
        dt /= dtdiv) {
     for (i = 0, t = tjd - dt; i <= 2; i++, t += dt) {
-      if (calc_planet_star(t, ipl, starname, iflag, ls, serr) == ERR)
+      if (calc_planet_star(swed, t, ipl, starname, iflagcart, xs, serr) == ERR)
         return ERR;
-      if (swe_calc(t, SE_MOON, iflag, lm, serr) == ERR)
+      if (swe_ctx_calc(swed, t, SE_MOON, iflagcart, xm, serr) == ERR)
         return ERR;
-      if (calc_planet_star(t, ipl, starname, iflagcart, xs, serr) == ERR)
-        return ERR;
-      if (swe_calc(t, SE_MOON, iflagcart, xm, serr) == ERR)
-        return ERR;
-      dc[i] = acos(swi_dot_prod_unit(xs, xm)) * RADTODEG;
-      rmoon = asin(RMOON / lm[2]) * RADTODEG;
-      rsun = asin(drad / ls[2]) * RADTODEG;
-      dc[i] -= (rmoon + rsun);
+      dc[i] = shadow_axis_dist2(xs, xm);
     }
     find_maximum(dc[0], dc[1], dc[2], dt, &dtint, &dctr);
     tjd += dtint + dt;
   }
-  tjd -= swe_deltat_ex(tjd, ifl, serr);
+  tjd -= swe_ctx_deltat_ex(swed, tjd, ifl, serr);
   tjds = tjd;
-  if ((retflag = eclipse_where(tjd, ipl, starname, ifl, geopos, dcore, serr)) == ERR)
+  if ((retflag = eclipse_where(swed, tjd, ipl, starname, ifl, geopos, dcore, serr)) == ERR)
     return retflag;
   retflag2 = retflag;
     /* in extreme cases _where() returns no eclipse, where there is
@@ -1750,7 +1921,7 @@ next_try:
    * eclipse type, SE_ECL_TOTAL, _ANNULAR, etc.
    * SE_ECL_ANNULAR_TOTAL will be discovered later
    */
-  if ((retflag = eclipse_where(tjd, ipl, starname, ifl, geopos, dcore, serr)) == ERR)
+  if ((retflag = eclipse_where(swed, tjd, ipl, starname, ifl, geopos, dcore, serr)) == ERR)
     return retflag;
   if (retflag == 0) {	/* can happen with extremely small percentage */
     retflag = SE_ECL_PARTIAL | SE_ECL_NONCENTRAL;
@@ -1817,86 +1988,10 @@ next_try:
   }
   if (dont_times)
     goto end_search_global;
-  /* 
-   * n = 0: times of eclipse begin and end 
-   * n = 1: times of totality begin and end 
-   * n = 2: times of center line begin and end 
-   */
-  if (retflag & SE_ECL_PARTIAL)
-    o = 0;
-  else if (retflag & SE_ECL_NONCENTRAL)
-    o = 1;
-  else 
-    o = 2;
-  dta = twohr;
-  dtb = tenmin;
-  for (n = 0; n <= o; n++) {
-    if (n == 0) {
-      /*dc[1] = dcore[3] / 2 + de - dcore[1];*/
-      i1 = 2; i2 = 3;
-    } else if (n == 1) {
-      if (retflag & SE_ECL_PARTIAL)
-        continue;
-      i1 = 4; i2 = 5;
-    } else if (n == 2) {
-      if (retflag & SE_ECL_NONCENTRAL)
-        continue;
-      i1 = 6; i2 = 7;
-    }
-    for (i = 0, t = tjd - dta; i <= 2; i += 1, t += dta) {
-      if ((retflag2 = eclipse_where(t, ipl, starname, ifl, geopos, dcore, serr)) == ERR)
-        return retflag2;
-      if (n == 0)
-        dc[i] = dcore[4] / 2 + de / dcore[5] - dcore[2];
-      else if (n == 1)
-        dc[i] = fabs(dcore[3]) / 2 + de / dcore[6] - dcore[2];
-      else if (n == 2)
-        dc[i] = de / dcore[6] - dcore[2];
-    }
-    find_zero(dc[0], dc[1], dc[2], dta, &dt1, &dt2);
-    tret[i1] = tjd + dt1 + dta;
-    tret[i2] = tjd + dt2 + dta;
-    for (m = 0, dt = dtb; m < 3; m++, dt /= 3) {
-      for (j = i1; j <= i2; j += (i2 - i1)) {
-        for (i = 0, t = tret[j] - dt; i < 2; i++, t += dt) {
-          if ((retflag2 = eclipse_where(t, ipl, starname, ifl, geopos, dcore, serr)) == ERR)
-            return retflag2;
-          if (n == 0)
-            dc[i] = dcore[4] / 2 + de / dcore[5] - dcore[2];
-          else if (n == 1)
-            dc[i] = fabs(dcore[3]) / 2 + de / dcore[6] - dcore[2];
-          else if (n == 2)
-            dc[i] = de / dcore[6] - dcore[2];
-        }
-        dt1 = dc[1] / ((dc[1] - dc[0]) / dt);
-        tret[j] -= dt1;
-      }
-    }
-  }
-  /*
-   * annular-total eclipses
-   */
-  if (retflag & SE_ECL_TOTAL) {
-    if ((retflag2 = eclipse_where(tret[0], ipl, starname, ifl, geopos, dcore, serr)) == ERR)
-      return retflag2;
-    dc[0] = *dcore;
-    if ((retflag2 = eclipse_where(tret[4], ipl, starname, ifl, geopos, dcore, serr)) == ERR)
-      return retflag2;
-    dc[1] = *dcore;
-    if ((retflag2 = eclipse_where(tret[5], ipl, starname, ifl, geopos, dcore, serr)) == ERR)
-      return retflag2;
-    dc[2] = *dcore;
-    /* the maximum is always total, and there is either one or
-     * to times before and after, when the core shadow becomes
-     * zero and totality changes into annularity or vice versa.
-     */
-    if (dc[0] * dc[1] < 0 || dc[0] * dc[2] < 0) {
-      retflag |= SE_ECL_ANNULAR_TOTAL;
-      retflag &= ~SE_ECL_TOTAL;
-    } 
-  } 
-  /* if eclipse is given but not wanted: */
-  if (!(ifltype & SE_ECL_TOTAL) && (retflag & SE_ECL_TOTAL)) {
+  retflag = ecl_glob_contacts(swed, ipl, starname, ifl, iflag, ifltype, retflag, tjd, tjds, tenmin, tret, &rejected, serr);
+  if (retflag == ERR)
+    return ERR;
+  if (rejected) {
     /*t= tjd + direction * dadd;*/
     t = tjd + direction * 20;
     if (one_try) {
@@ -1905,65 +2000,6 @@ next_try:
     }
     tjd = t;
     goto next_try;
-  }
-  /* if annular_total eclipse is given but not wanted: */
-  if (!(ifltype & SE_ECL_ANNULAR_TOTAL) && (retflag & SE_ECL_ANNULAR_TOTAL)) {
-    /*t= tjd + direction * dadd;*/
-    t = tjd + direction * 20;
-    if (one_try) {
-      tret[0] = tjd;
-      return 0;
-    }
-    tjd = t;
-    goto next_try;
-  }
-  /*
-   * time of maximum eclipse at local apparent noon
-   */
-  /* first, find out, if there is a solar transit 
-   * between begin and end of eclipse */
-  k = 2;
-  for (i = 0; i < 2; i++) {
-    j = i + k;
-    tt = tret[j] + swe_deltat_ex(tret[j], ifl, serr);
-    if (calc_planet_star(tt, ipl, starname, iflag, ls, serr) == ERR)
-        return ERR;
-    if (swe_calc(tt, SE_MOON, iflag, lm, serr) == ERR)
-        return ERR;
-    dc[i] = swe_degnorm(ls[0] - lm[0]);
-    if (dc[i] > 180)
-      dc[i] -= 360;
-  }
-  if (dc[0] * dc[1] >= 0)	/* no transit */
-    tret[1] = 0;
-  else {
-    tjd = tjds;
-    dt = 0.1;
-    dt1 = (tret[3] - tret[2]) / 2.0;
-    if (dt1 < dt)
-      dt = dt1 / 2.0;
-    for (j = 0; 
-        dt > 0.01;
-        j++, dt /= 3) {
-      for (i = 0, t = tjd; i <= 1; i++, t -= dt) {
-        tt = t + swe_deltat_ex(t, ifl, serr);
-        if (calc_planet_star(tt, ipl, starname, iflag, ls, serr) == ERR)
-          return ERR;
-        if (swe_calc(tt, SE_MOON, iflag, lm, serr) == ERR)
-          return ERR;
-        dc[i] = swe_degnorm(ls[0] - lm[0]);
-        if (dc[i] > 180)
-          dc[i] -= 360;
-        if (dc[i] > 180)
-          dc[i] -= 360;
-      }
-      a = (dc[1] - dc[0]) / dt;
-      if (a < 1e-10)
-        break;
-      dt1 = dc[0] / a;
-      tjd += dt1;
-    }
-    tret[1] = tjd;
   }
 end_search_global:
   return retflag;
@@ -1983,6 +2019,14 @@ end_search_global:
    */
 }
 
+int32 CALL_CONV swe_lun_occult_when_glob(
+     double tjd_start, int32 ipl, char *starname, int32 ifl, int32 ifltype,
+     double *tret, int32 backward, char *serr)
+{
+  return swe_ctx_lun_occult_when_glob(&swed, tjd_start, ipl, starname, ifl, ifltype, tret, backward, serr);
+}
+
+
 /* When is the next solar eclipse at a given geographical position?
  * Note the uncertainty of Delta T for the remote past and for
  * the future.
@@ -1991,7 +2035,7 @@ end_search_global:
  *              SE_ECL_VISIBLE, 
  *              SE_ECL_MAX_VISIBLE, 
  *              SE_ECL_1ST_VISIBLE, SE_ECL_2ND_VISIBLE
- *              SE_ECL_3ST_VISIBLE, SE_ECL_4ND_VISIBLE
+ *              SE_ECL_3RD_VISIBLE, SE_ECL_4TH_VISIBLE
  *
  * tret[0]	time of maximum eclipse
  * tret[1]	time of first contact
@@ -2003,20 +2047,25 @@ end_search_global:
  *
  * attr[0]	fraction of solar diameter covered by moon;
  *              with total/annular eclipses, it results in magnitude acc. to IMCCE.
- * attr[1]	ratio of lunar diameter to solar one
+ * attr[1]	ratio of lunar diameter to solar one (lunar radius of the
+ *              umbra, MOON_UMBRA_FACTOR)
  * attr[2]	fraction of solar disc covered by moon (obscuration)
  * attr[3]      diameter of core shadow in km
  * attr[4]	azimuth of sun at tjd
  * attr[5]	true altitude of sun above horizon at tjd
  * attr[6]	apparent altitude of sun above horizon at tjd
  * attr[7]	elongation of moon in degrees
- * attr[8]	magnitude acc. to NASA;
- *              = attr[0] for partial and attr[1] for annular and total eclipses
+ * attr[8]	magnitude acc. to NASA (as in its catalogs, since 28-nov-2026);
+ *              = attr[1] for annular and total eclipses, if central;
+ *              else the fraction of the solar diameter covered, with the
+ *              penumbra of the full and the umbra of the reduced lunar
+ *              radius (Besselian (L1 - m) / (L1 + L2); up to 0.0005 less
+ *              than attr[0]; until then attr[0])
  * attr[9]	saros series number
  * attr[10]	saros series member number
  *         declare as attr[20] at least !
  */
-int32 CALL_CONV swe_sol_eclipse_when_loc(double tjd_start, int32 ifl,
+static int32 sol_eclipse_when_loc_body(struct swe_data *swed, double tjd_start, int32 ifl,
      double *geopos, double *tret, double *attr, int32 backward, char *serr)
 {
   int32 retflag = 0, retflag2 = 0;
@@ -2027,18 +2076,41 @@ int32 CALL_CONV swe_sol_eclipse_when_loc(double tjd_start, int32 ifl,
     return ERR;
   }
   ifl &= SEFLG_EPHMASK; 
-  swi_set_tid_acc(tjd_start, ifl, 0, serr);
-  if ((retflag = eclipse_when_loc(tjd_start, ifl, geopos, tret, attr, backward, serr)) <= 0)
+  swi_set_tid_acc(swed, tjd_start, ifl, 0, serr);
+  if ((retflag = eclipse_when_loc(swed, tjd_start, ifl, geopos, tret, attr, backward, serr)) <= 0)
     return retflag;
   /* 
    * diameter of core shadow
    */
-  if ((retflag2 = eclipse_where(tret[0], SE_SUN, NULL, ifl, geopos2, dcore, serr)) == ERR)
+  if ((retflag2 = eclipse_where(swed, tret[0], SE_SUN, NULL, ifl, geopos2, dcore, serr)) == ERR)
     return retflag2;
   retflag |= (retflag2 & SE_ECL_NONCENTRAL);
   attr[3] = dcore[0];
-  return retflag; 
+  /* non-central total or annular eclipse: NASA gives the fraction of the
+   * diameter, not the ratio */
+  if (retflag2 & SE_ECL_NONCENTRAL)
+    attr[8] = nasa_magnitude(attr);
+  return retflag;
 }
+
+/* keeps the geographic position of the caller (since 3.01.00), see
+ * swi_topo_save() */
+int32 CALL_CONV swe_ctx_sol_eclipse_when_loc(struct swe_data *swed, double tjd_start, int32 ifl, double *geopos, double *tret, double *attr, int32 backward, char *serr)
+{
+  struct topo_save ts;
+  int32 retc;
+  swi_topo_save(swed, &ts);
+  retc = sol_eclipse_when_loc_body(swed, tjd_start, ifl, geopos, tret, attr, backward, serr);
+  swi_topo_restore(swed, &ts);
+  return retc;
+}
+
+int32 CALL_CONV swe_sol_eclipse_when_loc(double tjd_start, int32 ifl,
+     double *geopos, double *tret, double *attr, int32 backward, char *serr)
+{
+  return swe_ctx_sol_eclipse_when_loc(&swed, tjd_start, ifl, geopos, tret, attr, backward, serr);
+}
+
 
 /* When is the next solar eclipse at a given geographical position?
  * Note the uncertainty of Delta T for the remote past and for
@@ -2048,7 +2120,7 @@ int32 CALL_CONV swe_sol_eclipse_when_loc(double tjd_start, int32 ifl,
  *              SE_ECL_VISIBLE, 
  *              SE_ECL_MAX_VISIBLE, 
  *              SE_ECL_1ST_VISIBLE, SE_ECL_2ND_VISIBLE
- *              SE_ECL_3ST_VISIBLE, SE_ECL_4ND_VISIBLE
+ *              SE_ECL_3RD_VISIBLE, SE_ECL_4TH_VISIBLE
  *              SE_ECL_OCC_BEG_DAYLIGHT, SE_ECL_OCC_END_DAYLIGHT
  * The latter two indicate that the beginning or end of the occultation takes
  * place during the day. If Venus is occulted, it may be observable with the
@@ -2068,7 +2140,7 @@ int32 CALL_CONV swe_sol_eclipse_when_loc(double tjd_start, int32 ifl,
  *
  * for all other parameters, see function swe_sol_eclipse_when_loc().
  */
-int32 CALL_CONV swe_lun_occult_when_loc(double tjd_start, int32 ipl, char *starname, int32 ifl,
+static int32 lun_occult_when_loc_body(struct swe_data *swed, double tjd_start, int32 ipl, char *starname, int32 ifl,
      double *geopos, double *tret, double *attr, int32 backward, char *serr)
 {
   int32 retflag = 0, retflag2 = 0;
@@ -2084,28 +2156,76 @@ int32 CALL_CONV swe_lun_occult_when_loc(double tjd_start, int32 ipl, char *starn
   if (ipl == SE_AST_OFFSET + 134340)
     ipl = SE_PLUTO;
   ifl &= SEFLG_EPHMASK; 
-  swi_set_tid_acc(tjd_start, ifl, 0, serr);
-  if ((retflag = occult_when_loc(tjd_start, ipl, starname, ifl, geopos, tret, attr, backward, serr)) <= 0)
+  swi_set_tid_acc(swed, tjd_start, ifl, 0, serr);
+  if ((retflag = occult_when_loc(swed, tjd_start, ipl, starname, ifl, geopos, tret, attr, backward, serr)) <= 0)
     return retflag;
   /* 
    * diameter of core shadow
    */
-  if ((retflag2 = eclipse_where(tret[0], ipl, starname, ifl, geopos2, dcore, serr)) == ERR)
+  if ((retflag2 = eclipse_where(swed, tret[0], ipl, starname, ifl, geopos2, dcore, serr)) == ERR)
     return retflag2;
   retflag |= (retflag2 & SE_ECL_NONCENTRAL);
   attr[3] = dcore[0];
   return retflag; 
 }
 
-static int32 eclipse_when_loc(double tjd_start, int32 ifl, double *geopos, double *tret, double *attr, int32 backward, char *serr)
+/* keeps the geographic position of the caller (since 3.01.00), see
+ * swi_topo_save() */
+int32 CALL_CONV swe_ctx_lun_occult_when_loc(struct swe_data *swed, double tjd_start, int32 ipl, char *starname, int32 ifl, double *geopos, double *tret, double *attr, int32 backward, char *serr)
+{
+  struct topo_save ts;
+  int32 retc;
+  swi_topo_save(swed, &ts);
+  retc = lun_occult_when_loc_body(swed, tjd_start, ipl, starname, ifl, geopos, tret, attr, backward, serr);
+  swi_topo_restore(swed, &ts);
+  return retc;
+}
+
+int32 CALL_CONV swe_lun_occult_when_loc(double tjd_start, int32 ipl, char *starname, int32 ifl,
+     double *geopos, double *tret, double *attr, int32 backward, char *serr)
+{
+  return swe_ctx_lun_occult_when_loc(&swed, tjd_start, ipl, starname, ifl, geopos, tret, attr, backward, serr);
+}
+
+
+/* local search for a solar eclipse or an occultation: visibility of the
+ * phases tret[0..4] at geopos (attr of tret[0] is kept); adds the
+ * SE_ECL_*_VISIBLE bits to retflag and returns it, or ERR (until 3.01 a
+ * copy in each search) */
+static int32 ecl_loc_visibility(struct swe_data *swed, int32 ipl, char *starname, int32 ifl, double *geopos, double *tret, double *attr, int32 retflag, char *serr)
+{
+  int i;
+  for (i = 4; i >= 0; i--) {	/* attr for i = 0 must be kept !!! */
+    if (tret[i] == 0)
+      continue;
+    if (eclipse_how(swed, tret[i], ipl, starname, ifl, geopos[0], geopos[1], geopos[2], 
+		attr, serr) == ERR)
+      return ERR;
+    /*if (retflag2 & SE_ECL_VISIBLE) { could be wrong for 1st/4th contact */
+    if (attr[6] > 0) {	/* the body is above the horizon (apparent altitude) */
+      retflag |= SE_ECL_VISIBLE;
+      switch(i) {
+      case 0: retflag |= SE_ECL_MAX_VISIBLE; break;
+      case 1: retflag |= SE_ECL_1ST_VISIBLE; break;
+      case 2: retflag |= SE_ECL_2ND_VISIBLE; break;
+      case 3: retflag |= SE_ECL_3RD_VISIBLE; break;
+      case 4: retflag |= SE_ECL_4TH_VISIBLE; break;
+      default:  break;
+      }
+    }
+  }
+  return retflag;
+}
+
+static int32 eclipse_when_loc(struct swe_data *swed, double tjd_start, int32 ifl, double *geopos, double *tret, double *attr, int32 backward, char *serr)
 {
   int i, j, k, m;
   int32 retflag = 0, retc;
   double t, tjd, dt, dtint, K, T, T2, T3, T4, F, M, Mm;
   double tjdr, tjds;
-  double E, Ff, A1, Om;
+  double E; // A1, Om;
   double xs[6], xm[6], ls[6], lm[6], x1[6], x2[6], dm, ds;
-  double rmoon, rsun, rsplusrm, rsminusrm;
+  double rmoon, rmoon23, rsun, rsplusrm, rsminusrm;
   double dc[3], dctr, dctrmin;
   double twomin = 2.0 / 24.0 / 60.0;
   double tensec = 10.0 / 24.0 / 60.0 / 60.0;
@@ -2114,54 +2234,29 @@ static int32 eclipse_when_loc(double tjd_start, int32 ifl, double *geopos, doubl
   double dt1 = 0, dt2 = 0, dtdiv, dtstart;
   int32 iflag = SEFLG_EQUATORIAL | SEFLG_TOPOCTR | ifl;
   int32 iflagcart = iflag | SEFLG_XYZ;
-  swe_set_topo(geopos[0], geopos[1], geopos[2]);
+  swe_ctx_set_topo(swed, geopos[0], geopos[1], geopos[2]);
   K = (int) ((tjd_start - J2000) / 365.2425 * 12.3685);
   if (backward)
     K++;
   else
     K--;
 next_try:
-  T = K / 1236.85;
-  T2 = T * T; T3 = T2 * T; T4 = T3 * T;
-  Ff = F = swe_degnorm(160.7108 + 390.67050274 * K
-               - 0.0016341 * T2
-               - 0.00000227 * T3
-               + 0.000000011 * T4);
-  if (Ff > 180)
-    Ff -= 180;
-  if (Ff > 21 && Ff < 159) { 	/* no eclipse possible */
+  if (! meeus_syzygy(K, &T, &T2, &T3, &T4, &F, &tjd, &M, &Mm, &E)) { 	/* no eclipse possible */
     if (backward)
       K--;
     else 
       K++;
     goto next_try;
   }
-  /* approximate time of geocentric maximum eclipse.
-   * formula from Meeus, German, p. 381 */
-  tjd = 2451550.09765 + 29.530588853 * K
-                      + 0.0001337 * T2
-                      - 0.000000150 * T3
-                      + 0.00000000073 * T4;
-  M = swe_degnorm(2.5534 + 29.10535669 * K
-                      - 0.0000218 * T2
-                      - 0.00000011 * T3);
-  Mm = swe_degnorm(201.5643 + 385.81693528 * K
-                      + 0.1017438 * T2
-                      + 0.00001239 * T3
-                      + 0.000000058 * T4);
-  Om = swe_degnorm(124.7746 - 1.56375580 * K
-                      + 0.0020691 * T2
-                      + 0.00000215 * T3);
-  E = 1 - 0.002516 * T - 0.0000074 * T2;
-  A1 = swe_degnorm(299.77 + 0.107408 * K - 0.009173 * T2);
+  // A1 = swe_degnorm(299.77 + 0.107408 * K - 0.009173 * T2);
   M *= DEGTORAD;
   Mm *= DEGTORAD;
   F *= DEGTORAD;
-  Om *= DEGTORAD;
-  A1 *= DEGTORAD;
+  // Om *= DEGTORAD;
+  // A1 *= DEGTORAD;
   tjd = tjd - 0.4075 * sin(Mm)
             + 0.1721 * E * sin(M);
-  swe_set_topo(geopos[0], geopos[1], geopos[2]);
+  swe_ctx_set_topo(swed, geopos[0], geopos[1], geopos[2]);
   dtdiv = 2;
   dtstart = 0.5;
   if (tjd < 1900000 || tjd > 2500000)	/* because above formula is not good (delta t?) */
@@ -2174,13 +2269,13 @@ next_try:
     for (i = 0, t = tjd - dt; i <= 2; i++, t += dt) {
       /* this takes some time, but is necessary to avoid
        * missing an eclipse */
-      if (swe_calc(t, SE_SUN, iflagcart, xs, serr) == ERR)
+      if (swe_ctx_calc(swed, t, SE_SUN, iflagcart, xs, serr) == ERR)
         return ERR;
-      if (swe_calc(t, SE_SUN, iflag, ls, serr) == ERR)
+      if (swe_ctx_calc(swed, t, SE_SUN, iflag, ls, serr) == ERR)
         return ERR;
-      if (swe_calc(t, SE_MOON, iflagcart, xm, serr) == ERR)
+      if (swe_ctx_calc(swed, t, SE_MOON, iflagcart, xm, serr) == ERR)
         return ERR;
-      if (swe_calc(t, SE_MOON, iflag, lm, serr) == ERR)
+      if (swe_ctx_calc(swed, t, SE_MOON, iflag, lm, serr) == ERR)
         return ERR;
       dm = sqrt(square_sum(xm));
       ds = sqrt(square_sum(xs));
@@ -2188,20 +2283,20 @@ next_try:
         x1[k] = xs[k] / ds /*ls[2]*/;
         x2[k] = xm[k] / dm /*lm[2]*/;
       }
-      dc[i] = acos(swi_dot_prod_unit(x1, x2)) * RADTODEG;
+      dc[i] = swi_vec_angle(x1, x2) * RADTODEG;
     }
     find_maximum(dc[0], dc[1], dc[2], dt, &dtint, &dctr);
     tjd += dtint + dt;
   }
-  if (swe_calc(tjd, SE_SUN, iflagcart, xs, serr) == ERR)
+  if (swe_ctx_calc(swed, tjd, SE_SUN, iflagcart, xs, serr) == ERR)
         return ERR;
-  if (swe_calc(tjd, SE_SUN, iflag, ls, serr) == ERR)
+  if (swe_ctx_calc(swed, tjd, SE_SUN, iflag, ls, serr) == ERR)
         return ERR;
-  if (swe_calc(tjd, SE_MOON, iflagcart, xm, serr) == ERR)
+  if (swe_ctx_calc(swed, tjd, SE_MOON, iflagcart, xm, serr) == ERR)
         return ERR;
-  if (swe_calc(tjd, SE_MOON, iflag, lm, serr) == ERR)
+  if (swe_ctx_calc(swed, tjd, SE_MOON, iflag, lm, serr) == ERR)
         return ERR;
-  dctr = acos(swi_dot_prod_unit(xs, xm)) * RADTODEG;
+  dctr = swi_vec_angle(xs, xm) * RADTODEG;
   rmoon = asin(RMOON / lm[2]) * RADTODEG;
   rsun = asin(RSUN / ls[2]) * RADTODEG;
   rsplusrm = rsun + rmoon;
@@ -2213,8 +2308,8 @@ next_try:
       K++;
     goto next_try;
   }
-  tret[0] = tjd - swe_deltat_ex(tjd, ifl, serr);
-  tret[0] = tjd - swe_deltat_ex(tret[0], ifl, serr); /* these two lines are an iteration! */
+  tret[0] = tjd - swe_ctx_deltat_ex(swed, tjd, ifl, serr);
+  tret[0] = tjd - swe_ctx_deltat_ex(swed, tret[0], ifl, serr); /* these two lines are an iteration! */
   if ((backward && tret[0] >= tjd_start - 0.0001) 
     || (!backward && tret[0] <= tjd_start + 0.0001)) {
     if (backward)
@@ -2223,6 +2318,11 @@ next_try:
       K++;
     goto next_try;
   }
+  /* type with the lunar radius of the umbra, as the 2nd and 3rd contacts
+   * (until 28-nov-2026 with the full radius: total at places where the
+   * contacts are those of a thin ring) */
+  rmoon23 = asin(RMOON / lm[2]) * RADTODEG * MOON_UMBRA_FACTOR;
+  rsminusrm = rsun - rmoon23;
   if (dctr < rsminusrm)
     retflag = SE_ECL_ANNULAR;
   else if (dctr < fabs(rsminusrm))
@@ -2231,26 +2331,30 @@ next_try:
     retflag = SE_ECL_PARTIAL;
   dctrmin = dctr;
   /* contacts 2 and 3 */
-  if (dctr > fabs(rsminusrm))  /* partial, no 2nd and 3rd contact */
+  /* they are computed with the lunar radius * 0.99916 (below), so is dc[1];
+   * near the transition between annular and total eclipse there may be no
+   * 2nd and 3rd contact with this radius (until 27-nov-2026 dc[1] used the
+   * full radius: totality of -0.9 s or 4 hours on such places) */
+  if (dctrmin >= fabs(rsminusrm))  /* partial, no 2nd and 3rd contact */
     tret[2] = tret[3] = 0;
   else {
     dc[1] = fabs(rsminusrm) - dctrmin;
     for (i = 0, t = tjd - twomin; i <= 2; i += 2, t = tjd + twomin) {
-      if (swe_calc(t, SE_SUN, iflagcart, xs, serr) == ERR)
+      if (swe_ctx_calc(swed, t, SE_SUN, iflagcart, xs, serr) == ERR)
         return ERR;
-      if (swe_calc(t, SE_MOON, iflagcart, xm, serr) == ERR)
+      if (swe_ctx_calc(swed, t, SE_MOON, iflagcart, xm, serr) == ERR)
         return ERR;
       dm = sqrt(square_sum(xm));
       ds = sqrt(square_sum(xs));
       rmoon = asin(RMOON / dm) * RADTODEG;
-      rmoon *= 0.99916; /* gives better accuracy for 2nd/3rd contacts */
+      rmoon *= MOON_UMBRA_FACTOR; /* gives better accuracy for 2nd/3rd contacts */
       rsun = asin(RSUN / ds) * RADTODEG;
       rsminusrm = rsun - rmoon;
       for (k = 0; k < 3; k++) {
         x1[k] = xs[k] / ds /*ls[2]*/;
         x2[k] = xm[k] / dm /*lm[2]*/;
       }
-      dctr = acos(swi_dot_prod_unit(x1, x2)) * RADTODEG;
+      dctr = swi_vec_angle(x1, x2) * RADTODEG;
       dc[i] = fabs(rsminusrm) - dctr;
     }
     find_zero(dc[0], dc[1], dc[2], twomin, &dt1, &dt2);
@@ -2258,9 +2362,9 @@ next_try:
     tret[3] = tjd + dt2 + twomin;
     for (m = 0, dt = tensec; m < 2; m++, dt /= 10) {
       for (j = 2; j <= 3; j++) {
-        if (swe_calc(tret[j], SE_SUN, iflagcart | SEFLG_SPEED, xs, serr) == ERR)
+        if (swe_ctx_calc(swed, tret[j], SE_SUN, iflagcart | SEFLG_SPEED, xs, serr) == ERR)
           return ERR;
-        if (swe_calc(tret[j], SE_MOON, iflagcart | SEFLG_SPEED, xm, serr) == ERR)
+        if (swe_ctx_calc(swed, tret[j], SE_MOON, iflagcart | SEFLG_SPEED, xm, serr) == ERR)
           return ERR;
         for (i = 0; i < 2; i++) {
           if (i == 1) {
@@ -2272,29 +2376,29 @@ next_try:
           dm = sqrt(square_sum(xm));
           ds = sqrt(square_sum(xs));
           rmoon = asin(RMOON / dm) * RADTODEG;
-	  rmoon *= 0.99916; /* gives better accuracy for 2nd/3rd contacts */
+	  rmoon *= MOON_UMBRA_FACTOR; /* gives better accuracy for 2nd/3rd contacts */
           rsun = asin(RSUN / ds) * RADTODEG;
           rsminusrm = rsun - rmoon;
           for (k = 0; k < 3; k++) {
             x1[k] = xs[k] / ds /*ls[2]*/;
             x2[k] = xm[k] / dm /*lm[2]*/;
           }
-          dctr = acos(swi_dot_prod_unit(x1, x2)) * RADTODEG;
+          dctr = swi_vec_angle(x1, x2) * RADTODEG;
           dc[i] = fabs(rsminusrm) - dctr;
         }
         dt1 = -dc[0] / ((dc[0] - dc[1]) / dt);
         tret[j] += dt1;
       }
     }
-    tret[2] -= swe_deltat_ex(tret[2], ifl, serr);
-    tret[3] -= swe_deltat_ex(tret[3], ifl, serr);
+    tret[2] -= swe_ctx_deltat_ex(swed, tret[2], ifl, serr);
+    tret[3] -= swe_ctx_deltat_ex(swed, tret[3], ifl, serr);
   }
   /* contacts 1 and 4 */
   dc[1] = rsplusrm - dctrmin;
   for (i = 0, t = tjd - twohr; i <= 2; i += 2, t = tjd + twohr) {
-    if (swe_calc(t, SE_SUN, iflagcart, xs, serr) == ERR)
+    if (swe_ctx_calc(swed, t, SE_SUN, iflagcart, xs, serr) == ERR)
       return ERR;
-    if (swe_calc(t, SE_MOON, iflagcart, xm, serr) == ERR)
+    if (swe_ctx_calc(swed, t, SE_MOON, iflagcart, xm, serr) == ERR)
       return ERR;
     dm = sqrt(square_sum(xm));
     ds = sqrt(square_sum(xs));
@@ -2305,7 +2409,7 @@ next_try:
       x1[k] = xs[k] / ds /*ls[2]*/;
       x2[k] = xm[k] / dm /*lm[2]*/;
     }
-    dctr = acos(swi_dot_prod_unit(x1, x2)) * RADTODEG;
+    dctr = swi_vec_angle(x1, x2) * RADTODEG;
     dc[i] = rsplusrm - dctr;
   }
   find_zero(dc[0], dc[1], dc[2], twohr, &dt1, &dt2);
@@ -2313,9 +2417,9 @@ next_try:
   tret[4] = tjd + dt2 + twohr;
   for (m = 0, dt = tenmin; m < 3; m++, dt /= 10) {
     for (j = 1; j <= 4; j += 3) {
-      if (swe_calc(tret[j], SE_SUN, iflagcart | SEFLG_SPEED, xs, serr) == ERR)
+      if (swe_ctx_calc(swed, tret[j], SE_SUN, iflagcart | SEFLG_SPEED, xs, serr) == ERR)
         return ERR;
-      if (swe_calc(tret[j], SE_MOON, iflagcart | SEFLG_SPEED, xm, serr) == ERR)
+      if (swe_ctx_calc(swed, tret[j], SE_MOON, iflagcart | SEFLG_SPEED, xm, serr) == ERR)
         return ERR;
       for (i = 0; i < 2; i++) {
         if (i == 1) {
@@ -2333,38 +2437,20 @@ next_try:
           x1[k] = xs[k] / ds /*ls[2]*/;
           x2[k] = xm[k] / dm /*lm[2]*/;
         }
-        dctr = acos(swi_dot_prod_unit(x1, x2)) * RADTODEG;
+        dctr = swi_vec_angle(x1, x2) * RADTODEG;
         dc[i] = fabs(rsplusrm) - dctr;
       }
       dt1 = -dc[0] / ((dc[0] - dc[1]) / dt);
       tret[j] += dt1;
     }
   }
-  tret[1] -= swe_deltat_ex(tret[1], ifl, serr);
-  tret[4] -= swe_deltat_ex(tret[4], ifl, serr);
+  tret[1] -= swe_ctx_deltat_ex(swed, tret[1], ifl, serr);
+  tret[4] -= swe_ctx_deltat_ex(swed, tret[4], ifl, serr);
   /*  
    * visibility of eclipse phases 
    */
-  for (i = 4; i >= 0; i--) {	/* attr for i = 0 must be kept !!! */
-    if (tret[i] == 0)
-      continue;
-    if (eclipse_how(tret[i], SE_SUN, NULL, ifl, geopos[0], geopos[1], geopos[2], 
-		attr, serr) == ERR)
-      return ERR;
-    /*if (retflag2 & SE_ECL_VISIBLE) { could be wrong for 1st/4th contact */
-    if (attr[6] > 0) {	/* this is safe, sun above horizon, using app. alt. */
-      retflag |= SE_ECL_VISIBLE;
-      switch(i) {
-      case 0: retflag |= SE_ECL_MAX_VISIBLE; break;
-      case 1: retflag |= SE_ECL_1ST_VISIBLE; break;
-      case 2: retflag |= SE_ECL_2ND_VISIBLE; break;
-      case 3: retflag |= SE_ECL_3RD_VISIBLE; break;
-      case 4: retflag |= SE_ECL_4TH_VISIBLE; break;
-      default:  break;
-      }
-    }
-  }
-#if 1
+  if ((retflag = ecl_loc_visibility(swed, SE_SUN, NULL, ifl, geopos, tret, attr, retflag, serr)) == ERR)
+    return ERR;
   if (!(retflag & SE_ECL_VISIBLE)) {
     if (backward)
       K--;
@@ -2372,12 +2458,14 @@ next_try:
       K++;
     goto next_try;
   }
-#endif
-  if ((retc = swe_rise_trans(tret[1] - 0.001, SE_SUN, NULL, iflag, SE_CALC_RISE|SE_BIT_DISC_BOTTOM, geopos, 0, 0, &tjdr, serr)) == ERR)
+  /* sunrise and sunset during the eclipse, 0 if none (until 27-nov-2026 the
+   * values of the caller remained in tret[5], tret[6]) */
+  tret[5] = tret[6] = 0;
+  if ((retc = swe_ctx_rise_trans(swed, tret[1] - 0.001, SE_SUN, NULL, iflag, SE_CALC_RISE|SE_BIT_DISC_BOTTOM, geopos, 0, 0, &tjdr, serr)) == ERR)
     return ERR;
   if (retc == -2) /* circumpolar sun */
     return retflag;
-  if ((retc = swe_rise_trans(tret[1] - 0.001, SE_SUN, NULL, iflag, SE_CALC_SET|SE_BIT_DISC_BOTTOM, geopos, 0, 0, &tjds, serr)) == ERR)
+  if ((retc = swe_ctx_rise_trans(swed, tret[1] - 0.001, SE_SUN, NULL, iflag, SE_CALC_SET|SE_BIT_DISC_BOTTOM, geopos, 0, 0, &tjds, serr)) == ERR)
     return ERR;
   if (retc == -2) /* circumpolar sun */
     return retflag;
@@ -2392,7 +2480,7 @@ next_try:
     tret[5] = tjdr;
     if (!(retflag & SE_ECL_MAX_VISIBLE)) {
       tret[0] = tjdr;
-      if ((retc = eclipse_how(tret[5], SE_SUN, NULL, ifl, geopos[0], geopos[1], geopos[2], attr, serr)) == ERR)
+      if ((retc = eclipse_how(swed, tret[5], SE_SUN, NULL, ifl, geopos[0], geopos[1], geopos[2], attr, serr)) == ERR)
 	return ERR;
       retflag &= ~(SE_ECL_TOTAL|SE_ECL_ANNULAR|SE_ECL_PARTIAL);
       retflag |= (retc & (SE_ECL_TOTAL|SE_ECL_ANNULAR|SE_ECL_PARTIAL));
@@ -2402,7 +2490,7 @@ next_try:
     tret[6] = tjds;
     if (!(retflag & SE_ECL_MAX_VISIBLE)) {
       tret[0] = tjds;
-      if ((retc = eclipse_how(tret[6], SE_SUN, NULL, ifl, geopos[0], geopos[1], geopos[2], attr, serr)) == ERR)
+      if ((retc = eclipse_how(swed, tret[6], SE_SUN, NULL, ifl, geopos[0], geopos[1], geopos[2], attr, serr)) == ERR)
 	return ERR;
       retflag &= ~(SE_ECL_TOTAL|SE_ECL_ANNULAR|SE_ECL_PARTIAL);
       retflag |= (retc & (SE_ECL_TOTAL|SE_ECL_ANNULAR|SE_ECL_PARTIAL));
@@ -2411,23 +2499,164 @@ next_try:
   return retflag;
 }
 
-static int32 occult_when_loc(
+/* occult_when_loc(): contacts 2 and 3 in tret[2], tret[3] (0 if
+ * partial); rsun, rmoon23, rsminusrm and dctrmin at the maximum tjd
+ * (until 3.01 part of occult_when_loc()) */
+static int occult_loc_contacts23(struct swe_data *swed, int32 ipl, char *starname, int32 ifl, int32 iflagcart, double tjd, double drad, double rsun, double rmoon23, double rsminusrm, double dctrmin, double *tret, char *serr)
+{
+  int i, j, k, m;
+  double t, dt, dt1 = 0, dt2 = 0;
+  double xs[6], xm[6], x1[6], x2[6], dm, ds;
+  double rmoon, dc[20], dctr;
+  double twomin = 2.0 / 24.0 / 60.0;
+  double tensec = 10.0 / 24.0 / 60.0 / 60.0;
+  if (dctrmin >= fabs(rsminusrm)) {  /* partial, no 2nd and 3rd contact */
+    tret[2] = tret[3] = 0;
+    //is_partial = TRUE;
+  } else {
+    dc[1] = fabs(rsun - rmoon23) - dctrmin;
+    for (i = 0, t = tjd - twomin; i <= 2; i += 2, t = tjd + twomin) {
+      if (calc_planet_star(swed, t, ipl, starname, iflagcart, xs, serr) == ERR)
+        return ERR;
+      if (swe_ctx_calc(swed, t, SE_MOON, iflagcart, xm, serr) == ERR)
+        return ERR;
+      dm = sqrt(square_sum(xm));
+      ds = sqrt(square_sum(xs));
+      rmoon = asin(RMOON / dm) * RADTODEG;
+      rmoon *= MOON_UMBRA_FACTOR; /* gives better accuracy for 2nd/3rd contacts */
+      rsun = asin(drad / ds) * RADTODEG;
+      rsminusrm = rsun - rmoon;
+      for (k = 0; k < 3; k++) {
+        x1[k] = xs[k] / ds /*ls[2]*/;
+        x2[k] = xm[k] / dm /*lm[2]*/;
+      }
+      dctr = swi_vec_angle(x1, x2) * RADTODEG;
+      dc[i] = fabs(rsminusrm) - dctr;
+    }
+    find_zero(dc[0], dc[1], dc[2], twomin, &dt1, &dt2);
+    tret[2] = tjd + dt1 + twomin;
+    tret[3] = tjd + dt2 + twomin;
+    for (m = 0, dt = tensec; m < 2; m++, dt /= 10) {
+      for (j = 2; j <= 3; j++) {
+        if (calc_planet_star(swed, tret[j], ipl, starname, iflagcart | SEFLG_SPEED, xs, serr) == ERR)
+          return ERR;
+        if (swe_ctx_calc(swed, tret[j], SE_MOON, iflagcart | SEFLG_SPEED, xm, serr) == ERR)
+          return ERR;
+        for (i = 0; i < 2; i++) {
+          if (i == 1) {
+            for(k = 0; k < 3; k++) {
+              xs[k] -= xs[k+3] * dt;
+              xm[k] -= xm[k+3] * dt;
+            }
+          }
+          dm = sqrt(square_sum(xm));
+          ds = sqrt(square_sum(xs));
+          rmoon = asin(RMOON / dm) * RADTODEG;
+	  rmoon *= MOON_UMBRA_FACTOR; /* gives better accuracy for 2nd/3rd contacts */
+          rsun = asin(drad / ds) * RADTODEG;
+          rsminusrm = rsun - rmoon;
+          for (k = 0; k < 3; k++) {
+            x1[k] = xs[k] / ds /*ls[2]*/;
+            x2[k] = xm[k] / dm /*lm[2]*/;
+          }
+          dctr = swi_vec_angle(x1, x2) * RADTODEG;
+          dc[i] = fabs(rsminusrm) - dctr;
+        }
+        dt1 = -dc[0] / ((dc[0] - dc[1]) / dt);
+        tret[j] += dt1;
+      }
+    }
+    tret[2] -= swe_ctx_deltat_ex(swed, tret[2], ifl, serr);
+    tret[3] -= swe_ctx_deltat_ex(swed, tret[3], ifl, serr);
+    //is_partial = FALSE;
+  }
+  return OK;
+}
+
+/* occult_when_loc(): contacts 1 and 4 in tret[1], tret[4]; for a fixed
+ * star (point source) the contacts 2 and 3. rsplusrm and dctrmin at the
+ * maximum tjd (until 3.01 part of occult_when_loc()) */
+static int occult_loc_contacts14(struct swe_data *swed, int32 ipl, char *starname, int32 ifl, int32 iflagcart, double tjd, double drad, double rsplusrm, double dctrmin, double *tret, char *serr)
+{
+  int i, j, k, m;
+  double t, dt, dt1 = 0, dt2 = 0;
+  double xs[6], xm[6], x1[6], x2[6], dm, ds;
+  double rmoon, rsun, dc[20], dctr;
+  double twohr = 2.0 / 24.0;
+  double tenmin = 10.0 / 24.0 / 60.0;
+  dc[1] = rsplusrm - dctrmin;
+if (starname == NULL || *starname == '\0') {
+  for (i = 0, t = tjd - twohr; i <= 2; i += 2, t = tjd + twohr) {
+    if (calc_planet_star(swed, t, ipl, starname, iflagcart, xs, serr) == ERR)
+      return ERR;
+    if (swe_ctx_calc(swed, t, SE_MOON, iflagcart, xm, serr) == ERR)
+      return ERR;
+    dm = sqrt(square_sum(xm));
+    ds = sqrt(square_sum(xs));
+    rmoon = asin(RMOON / dm) * RADTODEG;
+    rsun = asin(drad / ds) * RADTODEG;
+    rsplusrm = rsun + rmoon;
+    for (k = 0; k < 3; k++) {
+      x1[k] = xs[k] / ds /*ls[2]*/;
+      x2[k] = xm[k] / dm /*lm[2]*/;
+    }
+    dctr = swi_vec_angle(x1, x2) * RADTODEG;
+    dc[i] = rsplusrm - dctr;
+  }
+  find_zero(dc[0], dc[1], dc[2], twohr, &dt1, &dt2);
+  tret[1] = tjd + dt1 + twohr;
+  tret[4] = tjd + dt2 + twohr;
+  for (m = 0, dt = tenmin; m < 3; m++, dt /= 10) {
+    for (j = 1; j <= 4; j += 3) {
+      if (calc_planet_star(swed, tret[j], ipl, starname, iflagcart | SEFLG_SPEED, xs, serr) == ERR)
+        return ERR;
+      if (swe_ctx_calc(swed, tret[j], SE_MOON, iflagcart | SEFLG_SPEED, xm, serr) == ERR)
+        return ERR;
+      for (i = 0; i < 2; i++) {
+        if (i == 1) {
+          for(k = 0; k < 3; k++) {
+            xs[k] -= xs[k+3] * dt;
+            xm[k] -= xm[k+3] * dt;
+          }
+        }
+        dm = sqrt(square_sum(xm));
+        ds = sqrt(square_sum(xs));
+        rmoon = asin(RMOON / dm) * RADTODEG;
+        rsun = asin(drad / ds) * RADTODEG;
+        rsplusrm = rsun + rmoon;
+        for (k = 0; k < 3; k++) {
+          x1[k] = xs[k] / ds /*ls[2]*/;
+          x2[k] = xm[k] / dm /*lm[2]*/;
+        }
+        dctr = swi_vec_angle(x1, x2) * RADTODEG;
+        dc[i] = fabs(rsplusrm) - dctr;
+      }
+      dt1 = -dc[0] / ((dc[0] - dc[1]) / dt);
+      tret[j] += dt1;
+    }
+  }
+  tret[1] -= swe_ctx_deltat_ex(swed, tret[1], ifl, serr);
+  tret[4] -= swe_ctx_deltat_ex(swed, tret[4], ifl, serr);
+} else { /* fixed stars are point sources, contacts 1 and 4 = contacts 2 and 3 */
+  tret[1] = tret[2];
+  tret[4] = tret[3];
+}
+  return OK;
+}
+
+static int32 occult_when_loc(struct swe_data *swed, 
      double tjd_start, int32 ipl, char *starname, 
      int32 ifl, double *geopos, double *tret, double *attr, 
      int32 backward, char *serr)
 {
-  int i, j, k, m;
+  int i;
   int32 retflag = 0, retc;
   double t, tjd, dt, dtint;
   double tjdr, tjds;
-  double xs[6], xm[6], ls[6], lm[6], x1[6], x2[6], dm, ds;
-  double rmoon, rsun, rsplusrm, rsminusrm;
+  double xs[6], xm[6], ls[6], lm[6];
+  double rmoon, rmoon23, rsun, rsplusrm, rsminusrm;
   double dc[20], dctr, dctrmin;
-  double twomin = 2.0 / 24.0 / 60.0;
-  double tensec = 10.0 / 24.0 / 60.0 / 60.0;
-  double twohr = 2.0 / 24.0;
-  double tenmin = 10.0 / 24.0 / 60.0;
-  double dt1 = 0, dt2 = 0, dtdiv, dtstart;
+  double dtdiv, dtstart;
   double dadd2 = 1;
   double drad, dl;
   //AS_BOOL is_partial = FALSE;
@@ -2439,7 +2668,7 @@ static int32 occult_when_loc(
   AS_BOOL stop_after_this = FALSE;
   backward &= 1L;
   retflag = 0;
-  swe_set_topo(geopos[0], geopos[1], geopos[2]);
+  swe_ctx_set_topo(swed, geopos[0], geopos[1], geopos[2]);
   for (i = 0; i <= 9; i++)
     tret[i] = 0;
   if (backward)
@@ -2448,7 +2677,7 @@ static int32 occult_when_loc(
   tjd = tjd_start;
 next_try:
   //is_partial = FALSE;
-  if (calc_planet_star(t, ipl, starname, iflaggeo, ls, serr) == ERR)
+  if (calc_planet_star(swed, t, ipl, starname, iflaggeo, ls, serr) == ERR)
       return ERR;
   /* fixed stars with an ecliptic latitude > 7  or < -7 cannot have 
    * an occultation. Even lunar parallax andd proper motion of star
@@ -2458,7 +2687,7 @@ next_try:
       sprintf(serr, "occultation never occurs: star %s has ecl. lat. %.1f", starname, ls[1]);
     return ERR;
   }
-  if (swe_calc(t, SE_MOON, iflaggeo, lm, serr) == ERR)
+  if (swe_ctx_calc(swed, t, SE_MOON, iflaggeo, lm, serr) == ERR)
       return ERR;
   dl = swe_degnorm(ls[0] - lm[0]);
   if (direction < 0)
@@ -2466,9 +2695,9 @@ next_try:
   /* get rough conjunction in ecliptic longitude */
   while (fabs(dl) > 0.1) {
     t += dl / 13;
-    if (calc_planet_star(t, ipl, starname, iflaggeo, ls, serr) == ERR)
+    if (calc_planet_star(swed, t, ipl, starname, iflaggeo, ls, serr) == ERR)
 	return ERR;
-    if (swe_calc(t, SE_MOON, iflaggeo, lm, serr) == ERR)
+    if (swe_ctx_calc(swed, t, SE_MOON, iflaggeo, lm, serr) == ERR)
 	return ERR;
     dl = swe_degnorm(ls[0] - lm[0]);
     if (dl > 180) dl -= 360;
@@ -2493,7 +2722,7 @@ next_try:
   else if (ipl < NDIAM)
     drad = pla_diam[ipl] / 2 / AUNIT;
   else if (ipl > SE_AST_OFFSET)
-    drad = swed.ast_diam / 2 * 1000 / AUNIT; /* km -> m -> AU */
+    drad = swed->ast_diam / 2 * 1000 / AUNIT; /* km -> m -> AU */
   else
     drad = 0;
   /* now find out, if there is an occultation at our geogr. location */
@@ -2507,13 +2736,13 @@ next_try:
     for (i = 0, t = tjd - dt; i <= 2; i++, t += dt) {
       /* this takes some time, but is necessary to avoid
        * missing an eclipse */
-      if (calc_planet_star(t, ipl, starname, iflagcart, xs, serr) == ERR)
+      if (calc_planet_star(swed, t, ipl, starname, iflagcart, xs, serr) == ERR)
         return ERR;
-      if (calc_planet_star(t, ipl, starname, iflag, ls, serr) == ERR)
+      if (calc_planet_star(swed, t, ipl, starname, iflag, ls, serr) == ERR)
         return ERR;
-      if (swe_calc(t, SE_MOON, iflagcart, xm, serr) == ERR)
+      if (swe_ctx_calc(swed, t, SE_MOON, iflagcart, xm, serr) == ERR)
         return ERR;
-      if (swe_calc(t, SE_MOON, iflag, lm, serr) == ERR)
+      if (swe_ctx_calc(swed, t, SE_MOON, iflag, lm, serr) == ERR)
         return ERR;
       if (dt < 0.1 && fabs(ls[1] - lm[1]) > 2) {
         if (one_try || stop_after_this) {
@@ -2525,10 +2754,11 @@ next_try:
           goto next_try;
         }
       }
-      dc[i] = acos(swi_dot_prod_unit(xs, xm)) * RADTODEG;
-      rmoon = asin(RMOON / lm[2]) * RADTODEG;
-      rsun = asin(drad / ls[2]) * RADTODEG;
-      dc[i] -= (rmoon + rsun);
+      /* maximum = least topocentric distance between the centres
+       * (until 27-nov-2026 the apparent radii of the moon and the body
+       * were subtracted; they change with the distances, which shifted the
+       * maximum by up to 1.1 s) */
+      dc[i] = swi_vec_angle(xs, xm) * RADTODEG;
     }
     find_maximum(dc[0], dc[1], dc[2], dt, &dtint, &dctr);
     tjd += dtint + dt;
@@ -2537,15 +2767,15 @@ next_try:
     tret[0] = tjd + direction;  /* return a date suitable for next try */
     return 0;
   }
-  if (calc_planet_star(tjd, ipl, starname, iflagcart, xs, serr) == ERR)
+  if (calc_planet_star(swed, tjd, ipl, starname, iflagcart, xs, serr) == ERR)
         return ERR;
-  if (calc_planet_star(tjd, ipl, starname, iflag, ls, serr) == ERR)
+  if (calc_planet_star(swed, tjd, ipl, starname, iflag, ls, serr) == ERR)
         return ERR;
-  if (swe_calc(tjd, SE_MOON, iflagcart, xm, serr) == ERR)
+  if (swe_ctx_calc(swed, tjd, SE_MOON, iflagcart, xm, serr) == ERR)
         return ERR;
-  if (swe_calc(tjd, SE_MOON, iflag, lm, serr) == ERR)
+  if (swe_ctx_calc(swed, tjd, SE_MOON, iflag, lm, serr) == ERR)
         return ERR;
-  dctr = acos(swi_dot_prod_unit(xs, xm)) * RADTODEG;
+  dctr = swi_vec_angle(xs, xm) * RADTODEG;
   rmoon = asin(RMOON / lm[2]) * RADTODEG;
   rsun = asin(drad / ls[2]) * RADTODEG;
   rsplusrm = rsun + rmoon;
@@ -2560,8 +2790,8 @@ next_try:
     tjd = t;
     goto next_try;
   }
-  tret[0] = tjd - swe_deltat_ex(tjd, ifl, serr);
-  tret[0] = tjd - swe_deltat_ex(tret[0], ifl, serr);
+  tret[0] = tjd - swe_ctx_deltat_ex(swed, tjd, ifl, serr);
+  tret[0] = tjd - swe_ctx_deltat_ex(swed, tret[0], ifl, serr);
   if ((backward && tret[0] >= tjd_start - 0.0001) 
     || (!backward && tret[0] <= tjd_start + 0.0001)) {
     /* t = tjd + direction;*/
@@ -2573,6 +2803,11 @@ next_try:
     tjd = t;
     goto next_try;
   }
+  /* type with the lunar radius of the umbra, as the 2nd and 3rd contacts
+   * (until 28-nov-2026 with the full radius: total at places without 2nd
+   * and 3rd contact) */
+  rmoon23 = asin(RMOON / lm[2]) * RADTODEG * MOON_UMBRA_FACTOR;
+  rsminusrm = rsun - rmoon23;
   if (dctr < rsminusrm)
     retflag = SE_ECL_ANNULAR;
   else if (dctr < fabs(rsminusrm))
@@ -2581,147 +2816,18 @@ next_try:
     retflag = SE_ECL_PARTIAL;
   dctrmin = dctr;
   /* contacts 2 and 3 */
-  if (dctr > fabs(rsminusrm)) {  /* partial, no 2nd and 3rd contact */
-    tret[2] = tret[3] = 0;
-    //is_partial = TRUE;
-  } else {
-    dc[1] = fabs(rsminusrm) - dctrmin;
-    for (i = 0, t = tjd - twomin; i <= 2; i += 2, t = tjd + twomin) {
-      if (calc_planet_star(t, ipl, starname, iflagcart, xs, serr) == ERR)
-        return ERR;
-      if (swe_calc(t, SE_MOON, iflagcart, xm, serr) == ERR)
-        return ERR;
-      dm = sqrt(square_sum(xm));
-      ds = sqrt(square_sum(xs));
-      rmoon = asin(RMOON / dm) * RADTODEG;
-      rmoon *= 0.99916; /* gives better accuracy for 2nd/3rd contacts */
-      rsun = asin(drad / ds) * RADTODEG;
-      rsminusrm = rsun - rmoon;
-      for (k = 0; k < 3; k++) {
-        x1[k] = xs[k] / ds /*ls[2]*/;
-        x2[k] = xm[k] / dm /*lm[2]*/;
-      }
-      dctr = acos(swi_dot_prod_unit(x1, x2)) * RADTODEG;
-      dc[i] = fabs(rsminusrm) - dctr;
-    }
-    find_zero(dc[0], dc[1], dc[2], twomin, &dt1, &dt2);
-    tret[2] = tjd + dt1 + twomin;
-    tret[3] = tjd + dt2 + twomin;
-    for (m = 0, dt = tensec; m < 2; m++, dt /= 10) {
-      for (j = 2; j <= 3; j++) {
-        if (calc_planet_star(tret[j], ipl, starname, iflagcart | SEFLG_SPEED, xs, serr) == ERR)
-          return ERR;
-        if (swe_calc(tret[j], SE_MOON, iflagcart | SEFLG_SPEED, xm, serr) == ERR)
-          return ERR;
-        for (i = 0; i < 2; i++) {
-          if (i == 1) {
-            for(k = 0; k < 3; k++) {
-              xs[k] -= xs[k+3] * dt;
-              xm[k] -= xm[k+3] * dt;
-            }
-          }
-          dm = sqrt(square_sum(xm));
-          ds = sqrt(square_sum(xs));
-          rmoon = asin(RMOON / dm) * RADTODEG;
-	  rmoon *= 0.99916; /* gives better accuracy for 2nd/3rd contacts */
-          rsun = asin(drad / ds) * RADTODEG;
-          rsminusrm = rsun - rmoon;
-          for (k = 0; k < 3; k++) {
-            x1[k] = xs[k] / ds /*ls[2]*/;
-            x2[k] = xm[k] / dm /*lm[2]*/;
-          }
-          dctr = acos(swi_dot_prod_unit(x1, x2)) * RADTODEG;
-          dc[i] = fabs(rsminusrm) - dctr;
-        }
-        dt1 = -dc[0] / ((dc[0] - dc[1]) / dt);
-        tret[j] += dt1;
-      }
-    }
-    tret[2] -= swe_deltat_ex(tret[2], ifl, serr);
-    tret[3] -= swe_deltat_ex(tret[3], ifl, serr);
-    //is_partial = FALSE;
-  }
-  /* contacts 1 and 4 */
-  dc[1] = rsplusrm - dctrmin;
-if (starname == NULL || *starname == '\0') {
-  for (i = 0, t = tjd - twohr; i <= 2; i += 2, t = tjd + twohr) {
-    if (calc_planet_star(t, ipl, starname, iflagcart, xs, serr) == ERR)
-      return ERR;
-    if (swe_calc(t, SE_MOON, iflagcart, xm, serr) == ERR)
-      return ERR;
-    dm = sqrt(square_sum(xm));
-    ds = sqrt(square_sum(xs));
-    rmoon = asin(RMOON / dm) * RADTODEG;
-    rsun = asin(drad / ds) * RADTODEG;
-    rsplusrm = rsun + rmoon;
-    for (k = 0; k < 3; k++) {
-      x1[k] = xs[k] / ds /*ls[2]*/;
-      x2[k] = xm[k] / dm /*lm[2]*/;
-    }
-    dctr = acos(swi_dot_prod_unit(x1, x2)) * RADTODEG;
-    dc[i] = rsplusrm - dctr;
-  }
-  find_zero(dc[0], dc[1], dc[2], twohr, &dt1, &dt2);
-  tret[1] = tjd + dt1 + twohr;
-  tret[4] = tjd + dt2 + twohr;
-  for (m = 0, dt = tenmin; m < 3; m++, dt /= 10) {
-    for (j = 1; j <= 4; j += 3) {
-      if (calc_planet_star(tret[j], ipl, starname, iflagcart | SEFLG_SPEED, xs, serr) == ERR)
-        return ERR;
-      if (swe_calc(tret[j], SE_MOON, iflagcart | SEFLG_SPEED, xm, serr) == ERR)
-        return ERR;
-      for (i = 0; i < 2; i++) {
-        if (i == 1) {
-          for(k = 0; k < 3; k++) {
-            xs[k] -= xs[k+3] * dt;
-            xm[k] -= xm[k+3] * dt;
-          }
-        }
-        dm = sqrt(square_sum(xm));
-        ds = sqrt(square_sum(xs));
-        rmoon = asin(RMOON / dm) * RADTODEG;
-        rsun = asin(drad / ds) * RADTODEG;
-        rsplusrm = rsun + rmoon;
-        for (k = 0; k < 3; k++) {
-          x1[k] = xs[k] / ds /*ls[2]*/;
-          x2[k] = xm[k] / dm /*lm[2]*/;
-        }
-        dctr = acos(swi_dot_prod_unit(x1, x2)) * RADTODEG;
-        dc[i] = fabs(rsplusrm) - dctr;
-      }
-      dt1 = -dc[0] / ((dc[0] - dc[1]) / dt);
-      tret[j] += dt1;
-    }
-  }
-  tret[1] -= swe_deltat_ex(tret[1], ifl, serr);
-  tret[4] -= swe_deltat_ex(tret[4], ifl, serr);
-} else { /* fixed stars are point sources, contacts 1 and 4 = contacts 2 and 3 */
-  tret[1] = tret[2];
-  tret[4] = tret[3];
-}
+  /* with the lunar radius * 0.99916 as below (see eclipse_when_loc();
+   * until 27-nov-2026 negative durations near the limits of an occultation) */
+  // contacts 2 and 3, 1 and 4 (since 3.02 in functions)
+  if (occult_loc_contacts23(swed, ipl, starname, ifl, iflagcart, tjd, drad, rsun, rmoon23, rsminusrm, dctrmin, tret, serr) == ERR)
+    return ERR;
+  if (occult_loc_contacts14(swed, ipl, starname, ifl, iflagcart, tjd, drad, rsplusrm, dctrmin, tret, serr) == ERR)
+    return ERR;
   /*  
    * visibility of eclipse phases 
    */
-  for (i = 4; i >= 0; i--) {	/* attr for i = 0 must be kept !!! */
-    if (tret[i] == 0)
-      continue;
-    if (eclipse_how(tret[i], ipl, starname, ifl, geopos[0], geopos[1], geopos[2], 
-		attr, serr) == ERR)
-      return ERR;
-    /*if (retflag2 & SE_ECL_VISIBLE) { could be wrong for 1st/4th contact */
-    if (attr[6] > 0) {	/* this is save, sun above horizon (using app. alt.) */
-      retflag |= SE_ECL_VISIBLE;
-      switch(i) {
-      case 0: retflag |= SE_ECL_MAX_VISIBLE; break;
-      case 1: retflag |= SE_ECL_1ST_VISIBLE; break;
-      case 2: retflag |= SE_ECL_2ND_VISIBLE; break;
-      case 3: retflag |= SE_ECL_3RD_VISIBLE; break;
-      case 4: retflag |= SE_ECL_4TH_VISIBLE; break;
-      default:  break;
-      }
-    }
-  }
-#if 1
+  if ((retflag = ecl_loc_visibility(swed, ipl, starname, ifl, geopos, tret, attr, retflag, serr)) == ERR)
+    return ERR;
   if (!(retflag & SE_ECL_VISIBLE)) {
     /* t = tjd + direction;*/
     if (one_try) {
@@ -2732,10 +2838,9 @@ if (starname == NULL || *starname == '\0') {
     tjd = t;
     goto next_try;
   }
-#endif
-  if ((retc = swe_rise_trans(tret[1] - 0.1, ipl, starname, iflag, SE_CALC_RISE|SE_BIT_DISC_BOTTOM, geopos, 0, 0, &tjdr, serr)) == ERR)
+  if ((retc = swe_ctx_rise_trans(swed, tret[1] - 0.1, ipl, starname, iflag, SE_CALC_RISE|SE_BIT_DISC_BOTTOM, geopos, 0, 0, &tjdr, serr)) == ERR)
     return ERR;
-  if (retc >= 0 && (retc = swe_rise_trans(tret[1] - 0.1, ipl, starname, iflag, SE_CALC_SET|SE_BIT_DISC_BOTTOM, geopos, 0, 0, &tjds, serr)) == ERR)
+  if (retc >= 0 && (retc = swe_ctx_rise_trans(swed, tret[1] - 0.1, ipl, starname, iflag, SE_CALC_SET|SE_BIT_DISC_BOTTOM, geopos, 0, 0, &tjds, serr)) == ERR)
     return ERR;
   if (retc >= 0) {
     if (tjdr > tret[1] && tjdr < tret[4])
@@ -2745,17 +2850,17 @@ if (starname == NULL || *starname == '\0') {
   }
   /* note, circumpolar sun above horizon is not tested */ 
   //if (!is_partial) {
-    if ((retc = swe_rise_trans(tret[1], SE_SUN, NULL, iflag, SE_CALC_RISE, geopos, 0, 0, &tjdr, serr)) == ERR)
+    if ((retc = swe_ctx_rise_trans(swed, tret[1], SE_SUN, NULL, iflag, SE_CALC_RISE, geopos, 0, 0, &tjdr, serr)) == ERR)
       return ERR;
-    if (retc >= 0 && (retc = swe_rise_trans(tret[1], SE_SUN, NULL, iflag, SE_CALC_SET, geopos, 0, 0, &tjds, serr)) == ERR)
+    if (retc >= 0 && (retc = swe_ctx_rise_trans(swed, tret[1], SE_SUN, NULL, iflag, SE_CALC_SET, geopos, 0, 0, &tjds, serr)) == ERR)
       return ERR;
     if (retc >= 0) {
       if (tjds < tjdr)
 	retflag |= SE_ECL_OCC_BEG_DAYLIGHT;
     } 
-    if ((retc = swe_rise_trans(tret[4], SE_SUN, NULL, iflag, SE_CALC_RISE, geopos, 0, 0, &tjdr, serr)) == ERR)
+    if ((retc = swe_ctx_rise_trans(swed, tret[4], SE_SUN, NULL, iflag, SE_CALC_RISE, geopos, 0, 0, &tjdr, serr)) == ERR)
       return ERR;
-    if (retc >= 0 && (retc = swe_rise_trans(tret[4], SE_SUN, NULL, iflag, SE_CALC_SET, geopos, 0, 0, &tjds, serr)) == ERR)
+    if (retc >= 0 && (retc = swe_ctx_rise_trans(swed, tret[4], SE_SUN, NULL, iflag, SE_CALC_SET, geopos, 0, 0, &tjds, serr)) == ERR)
       return ERR;
     if (retc >= 0) {
       if (tjds < tjdr)
@@ -2787,7 +2892,7 @@ if (starname == NULL || *starname == '\0') {
  * if a non-zero height above sea is given, atpress is estimated.
  *   geohgt	  height of observer above sea (optional)
  */
-void CALL_CONV swe_azalt(
+void CALL_CONV swe_ctx_azalt(struct swe_data *swed, 
       double tjd_ut,
       int32  calc_flag,
       double *geopos,
@@ -2798,13 +2903,13 @@ void CALL_CONV swe_azalt(
 {
   int i;
   double x[6], xra[3];
-  double armc = swe_degnorm(swe_sidtime(tjd_ut) * 15 + geopos[0]);
+  double armc = swe_degnorm(swe_ctx_sidtime(swed, tjd_ut) * 15 + geopos[0]);
   double mdd, eps_true;
   for (i = 0; i < 2; i++)
     xra[i] = xin[i];
   xra[2] = 1;
   if (calc_flag == SE_ECL2HOR) {
-    swe_calc(tjd_ut + swe_deltat_ex(tjd_ut, -1, NULL), SE_ECL_NUT, 0, x, NULL);
+    swe_ctx_calc(swed, tjd_ut + swe_ctx_deltat_ex(swed, tjd_ut, -1, NULL), SE_ECL_NUT, 0, x, NULL);
     eps_true = x[0];
     swe_cotrans(xra, xra, -eps_true);
   }
@@ -2822,9 +2927,22 @@ void CALL_CONV swe_azalt(
     /* estimate atmospheric pressure */
     atpress = 1013.25 * pow(1 - 0.0065 * geopos[2] / 288, 5.255);
   } 
-  xaz[2] = swe_refrac_extended(x[1], geopos[2], atpress, attemp, const_lapse_rate, SE_TRUE_TO_APP, NULL);
-  /* xaz[2] = swe_refrac_extended(xaz[2], geopos[2], atpress, attemp, const_lapse_rate, SE_APP_TO_TRUE, NULL);*/
+  xaz[2] = swe_refrac_extended(x[1], geopos[2], atpress, attemp, swed->lapse_rate, SE_TRUE_TO_APP, NULL);
+  /* xaz[2] = swe_refrac_extended(xaz[2], geopos[2], atpress, attemp, swed.lapse_rate, SE_APP_TO_TRUE, NULL);*/
 }
+
+void CALL_CONV swe_azalt(
+      double tjd_ut,
+      int32  calc_flag,
+      double *geopos,
+      double atpress,
+      double attemp,
+      double *xin, 
+      double *xaz)
+{
+  swe_ctx_azalt(&swed, tjd_ut, calc_flag, geopos, atpress, attemp, xin, xaz);
+}
+
 
 /* 
  * swe_azalt_rev()
@@ -2838,7 +2956,7 @@ void CALL_CONV swe_azalt(
  *   iflag        either SE_HOR2ECL or SE_HOR2EQU
  *   xin[2]       azimut and true altitude, in degrees 
  */
-void CALL_CONV swe_azalt_rev(
+void CALL_CONV swe_ctx_azalt_rev(struct swe_data *swed, 
       double tjd_ut,
       int32  calc_flag,
       double *geopos,
@@ -2849,7 +2967,7 @@ void CALL_CONV swe_azalt_rev(
   double x[6], xaz[3];
   double geolon = geopos[0];
   double geolat = geopos[1];
-  double armc = swe_degnorm(swe_sidtime(tjd_ut) * 15 + geolon);
+  double armc = swe_degnorm(swe_ctx_sidtime(swed, tjd_ut) * 15 + geolon);
   double eps_true, dang;
   for (i = 0; i < 2; i++)
     xaz[i] = xin[i];
@@ -2866,13 +2984,24 @@ void CALL_CONV swe_azalt_rev(
   xout[1] = xaz[1];
   /* ecliptic positions */
   if (calc_flag == SE_HOR2ECL) {
-    swe_calc(tjd_ut + swe_deltat_ex(tjd_ut, -1, NULL), SE_ECL_NUT, 0, x, NULL);
+    swe_ctx_calc(swed, tjd_ut + swe_ctx_deltat_ex(swed, tjd_ut, -1, NULL), SE_ECL_NUT, 0, x, NULL);
     eps_true = x[0];
 	swe_cotrans(xaz, x, eps_true);
     xout[0] = x[0];
     xout[1] = x[1];
   }
 }
+
+void CALL_CONV swe_azalt_rev(
+      double tjd_ut,
+      int32  calc_flag,
+      double *geopos,
+      double *xin, 
+      double *xout)
+{
+  swe_ctx_azalt_rev(&swed, tjd_ut, calc_flag, geopos, xin, xout);
+}
+
 
 /* swe_refrac()
  * Transforms apparent to true altitude and vice-versa.
@@ -2891,56 +3020,6 @@ double CALL_CONV swe_refrac(double inalt, double atpress, double attemp, int32 c
   double a, refr;
   double pt_factor = atpress / 1010.0 * 283.0 / (273.0 + attemp);
   double trualt, appalt;
-#if 0
- /*
-  * -- S. L. Moshier */
-  double y, yy0, D0, N, D, P, Q;
-  int i;
-  if (calc_flag == SE_TRUE_TO_APP) {
-    trualt = inalt;
-    if( (trualt < -2.0) || (trualt >= 90.0) )
-      return(trualt);
-    /* For high altitude angle, AA page B61
-     * Accuracy "usually about 0.1' ".
-     */
-    if( trualt > 15.0 ) {
-	  D = 0.00452*atpress/((273.0+attemp)*tan( DEGTORAD*trualt ));
-	  return(trualt + D);
-	}
-    /* Formula for low altitude is from the Almanac for Computers.
-     * It gives the correction for observed altitude, so has
-     * to be inverted numerically to get the observed from the true.
-     * Accuracy about 0.2' for -20C < T < +40C and 970mb < P < 1050mb.
-     */
-    /* Start iteration assuming correction = 0
-     */
-    y = trualt;
-    D = 0.0;
-    /* Invert Almanac for Computers formula numerically
-     */
-    P = (atpress - 80.0)/930.0;
-    Q = 4.8e-3 * (attemp - 10.0);
-    yy0 = y;
-    D0 = D;
-    for( i=0; i<4; i++ ) {
-  	  N = y + (7.31/(y+4.4));
-	  N = 1.0/tan(DEGTORAD*N);
-	  D = N*P/(60.0 + Q * (N + 39.0));
-	  N = y - yy0;
-	  yy0 = D - D0 - N; /* denominator of derivative */
-	  if( (N != 0.0) && (yy0 != 0.0) )
-      /* Newton iteration with numerically estimated derivative */
-	    N = y - N*(trualt + D - y)/yy0;
-	  else
-      /* Can't do it on first pass */
-	    N = trualt + D;
-	  yy0 = y;
-	  D0 = D;
-	  y = N;
-	}
-    return( trualt + D );
-  } else {
-#else
   /* another algorithm, from Meeus, German, p. 114ff.
    */
   if (calc_flag == SE_TRUE_TO_APP) {
@@ -2965,7 +3044,6 @@ double CALL_CONV swe_refrac(double inalt, double atpress, double attemp, int32 c
       appalt += refr;
     return appalt;
   } else {
-#endif
   /* apparent to true */
     appalt = inalt;
     /* the following tan is not defined for a value
@@ -2985,10 +3063,17 @@ double CALL_CONV swe_refrac(double inalt, double atpress, double attemp, int32 c
   }
 }
 
-void CALL_CONV swe_set_lapse_rate(double lapse_rate) 
+void CALL_CONV swe_ctx_set_lapse_rate(struct swe_data *swed, double lapse_rate) 
 {
-  const_lapse_rate = lapse_rate;
+  swi_init_swed_if_start(swed);
+  swed->lapse_rate = lapse_rate;
 }
+
+void CALL_CONV swe_set_lapse_rate(double lapse_rate)
+{
+  swe_ctx_set_lapse_rate(&swed, lapse_rate);
+}
+
 
 /* swe_refrac_extended()
  *
@@ -3060,7 +3145,7 @@ double CALL_CONV swe_refrac_extended(double inalt, double geoalt, double atpress
     yy0 = 0;
     D0 = D;
     for(i=0; i<5; i++) {
-      D = calc_astronomical_refr(y,atpress,attemp);
+      D = swi_calc_astronomical_refr(y,atpress,attemp);
       N = y - yy0;
       yy0 = D - D0 - N; /* denominator of derivative */
       if (N != 0.0 && yy0 != 0.0) /* sic !!! code by Moshier */
@@ -3089,7 +3174,7 @@ double CALL_CONV swe_refrac_extended(double inalt, double geoalt, double atpress
     }
     return inalt+refr;
   } else {
-    refr = calc_astronomical_refr(inalt,atpress,attemp);
+    refr = swi_calc_astronomical_refr(inalt,atpress,attemp);
     trualt=inalt-refr;
     //printf("inalt=%f, dip=%f\n", inalt, dip);
     if (dret != NULL) {
@@ -3123,19 +3208,8 @@ double CALL_CONV swe_refrac_extended(double inalt, double geoalt, double atpress
  * double attemp       * atmospheric temperature degrees C *
  * returns double r in degrees
 */
-static double calc_astronomical_refr(double inalt,double atpress, double attemp)
+double swi_calc_astronomical_refr(double inalt,double atpress, double attemp)
 {
-#if 0
-  /* formula based on G.G. Bennett, The calculation of astronomical refraction in marine navigation,
-  * Journal of Inst. Navigation, No. 35, page 255-259, 1982,
-  * page 257 for refraction formula: formula H
-  * and page 259 for atmospheric compensation
-  */
-  double refractaccent = 1/tan(DEGTORAD*(inalt + 7.31/(inalt+4.4)));
-  double r = (refractaccent - 0.06 * sin(DEGTORAD*(14.7*refractaccent +13)));
-  r = ((atpress - 80) / 930 / (1 + 0.00008 * (r + 39) * (attemp - 10)) * r)/60;
- return r;
-#else
   /* Formula by Sinclair, see article mentioned above, p. 256. Better for 
    * apparent altitudes < 0;  */
   double r;
@@ -3146,7 +3220,6 @@ static double calc_astronomical_refr(double inalt,double atpress, double attemp)
   }
   r = ((atpress - 80) / 930 / (1 + 0.00008 * (r + 39) * (attemp - 10)) * r) / 60.0;
   return r;
-#endif
 }
 
 /* calculate dip of the horizon
@@ -3189,7 +3262,7 @@ static double calc_dip(double geoalt, double atpress, double attemp, double laps
  *         declare as attr[20] at least !
  * 
  */
-int32 CALL_CONV swe_lun_eclipse_how(
+static int32 lun_eclipse_how_body(struct swe_data *swed, 
           double tjd_ut, 
           int32 ifl,
           double *geopos, 
@@ -3200,8 +3273,6 @@ int32 CALL_CONV swe_lun_eclipse_how(
   double lm[6], xaz[6];
   int32 retc;
   /* attention: geopos[] is not used so far; may be NULL */
-  if (geopos != NULL) 
-    geopos[0] = geopos[0]; /* to shut up mint */
   if (geopos != NULL && (geopos[2] < SEI_ECL_GEOALT_MIN || geopos[2] > SEI_ECL_GEOALT_MAX)) {
     if (serr != NULL)
       sprintf(serr, "location for eclipses must be between %.0f and %.0f m above sea", SEI_ECL_GEOALT_MIN, SEI_ECL_GEOALT_MAX);
@@ -3209,18 +3280,18 @@ int32 CALL_CONV swe_lun_eclipse_how(
   }
   ifl = ifl & ~SEFLG_TOPOCTR;
   ifl &= ~(SEFLG_JPLHOR | SEFLG_JPLHOR_APPROX);
-  swi_set_tid_acc(tjd_ut, ifl, 0, serr);
-  retc = lun_eclipse_how(tjd_ut, ifl, attr, dcore, serr);
+  swi_set_tid_acc(swed, tjd_ut, ifl, 0, serr);
+  retc = lun_eclipse_how(swed, tjd_ut, ifl, attr, dcore, serr);
   if (geopos == NULL) {
     return retc;
   }
   /* 
    * azimuth and altitude of moon
    */
-  swe_set_topo(geopos[0], geopos[1], geopos[2]);
-  if (swe_calc_ut(tjd_ut, SE_MOON, ifl | SEFLG_TOPOCTR | SEFLG_EQUATORIAL, lm, serr) == ERR)
+  swe_ctx_set_topo(swed, geopos[0], geopos[1], geopos[2]);
+  if (swe_ctx_calc_ut(swed, tjd_ut, SE_MOON, ifl | SEFLG_TOPOCTR | SEFLG_EQUATORIAL, lm, serr) == ERR)
     return ERR;
-  swe_azalt(tjd_ut, SE_EQU2HOR, geopos, 0, 10, lm, xaz);
+  swe_ctx_azalt(swed, tjd_ut, SE_EQU2HOR, geopos, 0, 10, lm, xaz);
   attr[4] = xaz[0];
   attr[5] = xaz[1];
   attr[6] = xaz[2];
@@ -3229,6 +3300,29 @@ int32 CALL_CONV swe_lun_eclipse_how(
   return retc;
 }
 
+/* keeps the geographic position of the caller (since 3.01.00), see
+ * swi_topo_save() */
+int32 CALL_CONV swe_ctx_lun_eclipse_how(struct swe_data *swed, double tjd_ut, int32 ifl, double *geopos, double *attr, char *serr)
+{
+  struct topo_save ts;
+  int32 retc;
+  swi_topo_save(swed, &ts);
+  retc = lun_eclipse_how_body(swed, tjd_ut, ifl, geopos, attr, serr);
+  swi_topo_restore(swed, &ts);
+  return retc;
+}
+
+int32 CALL_CONV swe_lun_eclipse_how(
+          double tjd_ut, 
+          int32 ifl,
+          double *geopos, 
+          double *attr, 
+          char *serr)
+{
+  return swe_ctx_lun_eclipse_how(&swed, tjd_ut, ifl, geopos, attr, serr);
+}
+
+
 /*
  * attr[]: 	see swe_lun_eclipse_how()
  *
@@ -3236,7 +3330,7 @@ int32 CALL_CONV swe_lun_eclipse_how(
  * dcore[1]:	diameter of core shadow on fundamental plane d0
  * dcore[2]:	diameter of half-shadow on fundamental plane D0
  */
-static int32 lun_eclipse_how(
+static int32 lun_eclipse_how(struct swe_data *swed, 
           double tjd_ut, 
           int32 ifl,
           double *attr, 
@@ -3262,15 +3356,15 @@ static int32 lun_eclipse_how(
    * if mean sidereal time will be used */
   iflag = SEFLG_SPEED | SEFLG_EQUATORIAL | ifl;
   iflag  = iflag | SEFLG_XYZ;
-  deltat = swe_deltat_ex(tjd_ut, ifl, serr);
+  deltat = swe_ctx_deltat_ex(swed, tjd_ut, ifl, serr);
   tjd = tjd_ut + deltat;
   /* moon in cartesian coordinates */
-  if (swe_calc(tjd, SE_MOON, iflag, rm, serr) == ERR)
+  if (swe_ctx_calc(swed, tjd, SE_MOON, iflag, rm, serr) == ERR)
     return ERR;
   /* distance of moon from geocenter */
   dm = sqrt(square_sum(rm));
   /* sun in cartesian coordinates */
-  if (swe_calc(tjd, SE_SUN, iflag, rs, serr) == ERR)
+  if (swe_ctx_calc(swed, tjd, SE_SUN, iflag, rs, serr) == ERR)
     return ERR;
   /* distance of sun from geocenter */
   ds = sqrt(square_sum(rs));
@@ -3278,7 +3372,7 @@ static int32 lun_eclipse_how(
     x1[i] = rs[i] / ds;
     x2[i] = rm[i] / dm;
   }
-  dctr = acos(swi_dot_prod_unit(x1, x2)) * RADTODEG;
+  dctr = swi_vec_angle(x1, x2) * RADTODEG;
   /* selenocentric sun */
   for (i = 0; i <= 2; i++)
     rs[i] -= rm[i];
@@ -3331,7 +3425,7 @@ static int32 lun_eclipse_how(
     attr[0] = 0;
   } else {
     if (serr != NULL)
-      sprintf(serr, "no lunar eclipse at tjd = %f", tjd);
+      { char sj[40]; sprintf(serr, "no lunar eclipse at tjd = %s", swi_fmt_double(tjd, 6, sj)); }
   }
   attr[8] = attr[0];
   /**************************
@@ -3377,16 +3471,16 @@ static int32 lun_eclipse_how(
  * tret[6]	time of penumbral phase begin
  * tret[7]	time of penumbral phase end
  */
-int32 CALL_CONV swe_lun_eclipse_when(double tjd_start, int32 ifl, int32 ifltype,
+static int32 lun_eclipse_when_body(struct swe_data *swed, double tjd_start, int32 ifl, int32 ifltype,
      double *tret, int32 backward, char *serr)
 {
   int i, j, m, n, o, i1 = 0, i2 = 0;
   int32 retflag = 0, retflag2 = 0;
   double t, tjd, tjd2, dt, dtint, dta, dtb;
   double T, T2, T3, T4, K, F, M, Mm;
-  double E, Ff, F1, A1, Om;
+  double E, F1, A1, Om;
   double xs[6], xm[6], dm, ds;
-  double rsun, rearth, dcore[10];
+  double dcore[10];
   double dc[3], dctr;
   double twohr = 2.0 / 24.0;
   double tenmin = 10.0 / 24.0 / 60.0;
@@ -3399,7 +3493,7 @@ int32 CALL_CONV swe_lun_eclipse_when(double tjd_start, int32 ifl, int32 ifltype,
   int32 iflag;
   int32 iflagcart;
   ifl &= SEFLG_EPHMASK; 
-  swi_set_tid_acc(tjd_start, ifl, 0, serr);
+  swi_set_tid_acc(swed, tjd_start, ifl, 0, serr);
   iflag = SEFLG_EQUATORIAL | ifl;
   iflagcart = iflag | SEFLG_XYZ;
   ifltype &= ~(SE_ECL_CENTRAL|SE_ECL_NONCENTRAL);
@@ -3423,31 +3517,10 @@ next_try:
   for (i = 0; i <= 9; i++)
     tret[i] = 0;
   kk = K + 0.5;
-  T = kk / 1236.85;
-  T2 = T * T; T3 = T2 * T; T4 = T3 * T;
-  Ff = F = swe_degnorm(160.7108 + 390.67050274 * kk
-               - 0.0016341 * T2
-               - 0.00000227 * T3
-               + 0.000000011 * T4);
-  if (Ff > 180)
-    Ff -= 180;
-  if (Ff > 21 && Ff < 159) { 	/* no eclipse possible */
+  if (! meeus_syzygy(kk, &T, &T2, &T3, &T4, &F, &tjd, &M, &Mm, &E)) { 	/* no eclipse possible */
     K += direction;
     goto next_try;
   }
-  /* approximate time of geocentric maximum eclipse
-   * formula from Meeus, German, p. 381 */
-  tjd = 2451550.09765 + 29.530588853 * kk
-                      + 0.0001337 * T2
-                      - 0.000000150 * T3
-                      + 0.00000000073 * T4;
-  M = swe_degnorm(2.5534 + 29.10535669 * kk
-                      - 0.0000218 * T2
-                      - 0.00000011 * T3);
-  Mm = swe_degnorm(201.5643 + 385.81693528 * kk
-                      + 0.1017438 * T2
-                      + 0.00001239 * T3
-                      + 0.000000058 * T4);
   Om = swe_degnorm(124.7746 - 1.56375580 * kk
                       + 0.0020691 * T2
                       + 0.00000215 * T3);
@@ -3477,8 +3550,20 @@ next_try:
             - 0.0002 * sin(Om);
   /* 
    * precise computation:
-   * time of maximum eclipse (if eclipse) = 
-   * minimum selenocentric angle between sun and earth edges.
+   * time of maximum eclipse (if eclipse) =
+   * minimum distance of the moon from the shadow axis, i.e. maximum
+   * selenocentric angle between sun and earth (centres). Until 26-nov-2026
+   * the apparent radii of earth and sun were subtracted (angle between the
+   * edges); they change with the moon's distance, which shifted the
+   * maximum from NASA's "greatest eclipse".
+   * Since 27-nov-2026 the search uses 1 + cos(angle), which is nearly a
+   * parabola in time also when the moon passes very close to the shadow
+   * axis, where the angle itself has a sharp maximum that a parabola
+   * through 3 points does not fit (2000-07-16: 0.2 s).
+   * Over 1 - 3500 CE the old maximum differs from the new one by up to
+   * 11.0 s, most in total eclipses with the moon very close to the shadow
+   * axis, e.g. 17 Apr 1707 (gamma -0.0018): old 1:39:47 TT, new 1:39:36 TT
+   * = NASA's TD of greatest eclipse.
    * After this time has been determined, check
    * whether or not an eclipse is taking place with
    * the function lun_eclipse_how().
@@ -3491,9 +3576,9 @@ next_try:
        dt > 0.001; 
        j++, dt /= dtdiv) {
     for (i = 0, t = tjd - dt; i <= 2; i++, t += dt) {
-      if (swe_calc(t, SE_SUN, iflagcart, xs, serr) == ERR)
+      if (swe_ctx_calc(swed, t, SE_SUN, iflagcart, xs, serr) == ERR)
         return ERR;
-      if (swe_calc(t, SE_MOON, iflagcart, xm, serr) == ERR)
+      if (swe_ctx_calc(swed, t, SE_MOON, iflagcart, xm, serr) == ERR)
         return ERR;
       for (m = 0; m < 3; m++) {
         xs[m] -= xm[m];	/* selenocentric sun */
@@ -3505,18 +3590,15 @@ next_try:
         xa[m] = xs[m] / ds;
         xb[m] = xm[m] / dm;
       }
-      dc[i] = acos(swi_dot_prod_unit(xa, xb)) * RADTODEG;
-      rearth = asin(REARTH / dm) * RADTODEG;
-      rsun = asin(RSUN / ds) * RADTODEG;
-      dc[i] -= (rearth + rsun);
+      dc[i] = 1 + swi_dot_prod_unit(xa, xb);
     }
     find_maximum(dc[0], dc[1], dc[2], dt, &dtint, &dctr);
     tjd += dtint + dt;
   }
-  tjd2 = tjd - swe_deltat_ex(tjd, ifl, serr);
-  tjd2 = tjd - swe_deltat_ex(tjd2, ifl, serr);
-  tjd = tjd - swe_deltat_ex(tjd2, ifl, serr);
-  if ((retflag = swe_lun_eclipse_how(tjd, ifl, NULL, attr, serr)) == ERR)
+  tjd2 = tjd - swe_ctx_deltat_ex(swed, tjd, ifl, serr);
+  tjd2 = tjd - swe_ctx_deltat_ex(swed, tjd2, ifl, serr);
+  tjd = tjd - swe_ctx_deltat_ex(swed, tjd2, ifl, serr);
+  if ((retflag = swe_ctx_lun_eclipse_how(swed, tjd, ifl, NULL, attr, serr)) == ERR)
     return retflag;
   if (retflag == 0) {
     K += direction;
@@ -3567,9 +3649,8 @@ next_try:
     } else if (n == 2) {
       i1 = 4; i2 = 5;
     }
-#if 1
     for (i = 0, t = tjd - dta; i <= 2; i += 1, t += dta) {
-      if ((retflag2 = lun_eclipse_how(t, ifl, attr, dcore, serr)) == ERR)
+      if ((retflag2 = lun_eclipse_how(swed, t, ifl, attr, dcore, serr)) == ERR)
         return retflag2;
       if (n == 0)
         dc[i] = dcore[2] / 2 + RMOON / dcore[4] - dcore[0];
@@ -3582,14 +3663,10 @@ next_try:
     dtb = (dt1 + dta) / 2;
     tret[i1] = tjd + dt1 + dta;
     tret[i2] = tjd + dt2 + dta;
-#else
-    tret[i1] = tjd - dtb;
-    tret[i2] = tjd + dtb;
-#endif
     for (m = 0, dt = dtb / 2; m < 3; m++, dt /= 2) {
       for (j = i1; j <= i2; j += (i2 - i1)) {
         for (i = 0, t = tret[j] - dt; i < 2; i++, t += dt) {
-          if ((retflag2 = lun_eclipse_how(t, ifl, attr, dcore, serr)) == ERR)
+          if ((retflag2 = lun_eclipse_how(swed, t, ifl, attr, dcore, serr)) == ERR)
             return retflag2;
           if (n == 0)
             dc[i] = dcore[2] / 2 + RMOON / dcore[4] - dcore[0];
@@ -3605,6 +3682,25 @@ next_try:
   }
   return retflag;
 }
+
+/* keeps the geographic position of the caller (since 3.01.00), see
+ * swi_topo_save() */
+int32 CALL_CONV swe_ctx_lun_eclipse_when(struct swe_data *swed, double tjd_start, int32 ifl, int32 ifltype, double *tret, int32 backward, char *serr)
+{
+  struct topo_save ts;
+  int32 retc;
+  swi_topo_save(swed, &ts);
+  retc = lun_eclipse_when_body(swed, tjd_start, ifl, ifltype, tret, backward, serr);
+  swi_topo_restore(swed, &ts);
+  return retc;
+}
+
+int32 CALL_CONV swe_lun_eclipse_when(double tjd_start, int32 ifl, int32 ifltype,
+     double *tret, int32 backward, char *serr)
+{
+  return swe_ctx_lun_eclipse_when(&swed, tjd_start, ifl, ifltype, tret, backward, serr);
+}
+
 
 /* When is the next lunar eclipse, observable at a geographic position?
  *
@@ -3632,7 +3728,7 @@ next_try:
  * attr[10]     saros series member number
  *         declare as attr[20] at least !
  */
-int32 CALL_CONV swe_lun_eclipse_when_loc(double tjd_start, int32 ifl, 
+static int32 lun_eclipse_when_loc_body(struct swe_data *swed, double tjd_start, int32 ifl, 
      double *geopos, double *tret, double *attr, int32 backward, char *serr)
 {
   int32 retflag = 0, retflag2 = 0, retc;
@@ -3645,7 +3741,7 @@ int32 CALL_CONV swe_lun_eclipse_when_loc(double tjd_start, int32 ifl,
   }
   ifl &= ~(SEFLG_JPLHOR | SEFLG_JPLHOR_APPROX);
 next_lun_ecl:
-  if ((retflag = swe_lun_eclipse_when(tjd_start, ifl, 0, tret, backward, serr)) == ERR) {
+  if ((retflag = swe_ctx_lun_eclipse_when(swed, tjd_start, ifl, 0, tret, backward, serr)) == ERR) {
     return ERR;
   }
   /*  
@@ -3655,7 +3751,7 @@ next_lun_ecl:
   for (i = 7; i >= 0; i--) {
     if (i == 1) continue;
     if (tret[i] == 0) continue;
-    if ((retflag2 = swe_lun_eclipse_how(tret[i], ifl, geopos, attr, serr)) == ERR)
+    if ((retflag2 = swe_ctx_lun_eclipse_how(swed, tret[i], ifl, geopos, attr, serr)) == ERR)
       return ERR;
     if (attr[6] > 0) {  /* moon above horizon, using app. alt. */
       retflag |= SE_ECL_VISIBLE;
@@ -3680,9 +3776,9 @@ next_lun_ecl:
   }
   /* moon rise and moon set */
   tjd_max = tret[0];
-  if ((retc = swe_rise_trans(tret[6] - 0.001, SE_MOON, NULL, ifl, SE_CALC_RISE|SE_BIT_DISC_BOTTOM, geopos, 0, 0, &tjdr, serr)) == ERR)
+  if ((retc = swe_ctx_rise_trans(swed, tret[6] - 0.001, SE_MOON, NULL, ifl, SE_CALC_RISE|SE_BIT_DISC_BOTTOM, geopos, 0, 0, &tjdr, serr)) == ERR)
     return ERR;
-  if (retc >= 0 && (retc = swe_rise_trans(tret[6] - 0.001, SE_MOON, NULL, ifl, SE_CALC_SET|SE_BIT_DISC_BOTTOM, geopos, 0, 0, &tjds, serr)) == ERR)
+  if (retc >= 0 && (retc = swe_ctx_rise_trans(swed, tret[6] - 0.001, SE_MOON, NULL, ifl, SE_CALC_SET|SE_BIT_DISC_BOTTOM, geopos, 0, 0, &tjds, serr)) == ERR)
     return ERR;
   if (retc >= 0) {
     if (tjds < tret[6] || (tjds > tjdr && tjdr > tret[7])) {
@@ -3716,7 +3812,7 @@ next_lun_ecl:
     }
   }
   tret[0] = tjd_max;
-  if ((retflag2 = swe_lun_eclipse_how(tjd_max, ifl, geopos, attr, serr)) == ERR)
+  if ((retflag2 = swe_ctx_lun_eclipse_how(swed, tjd_max, ifl, geopos, attr, serr)) == ERR)
     return ERR;
   if (retflag2 == 0) {
     if (backward)
@@ -3728,6 +3824,25 @@ next_lun_ecl:
   retflag |= (retflag2 & SE_ECL_ALLTYPES_LUNAR);
   return retflag;
 }
+
+/* keeps the geographic position of the caller (since 3.01.00), see
+ * swi_topo_save() */
+int32 CALL_CONV swe_ctx_lun_eclipse_when_loc(struct swe_data *swed, double tjd_start, int32 ifl, double *geopos, double *tret, double *attr, int32 backward, char *serr)
+{
+  struct topo_save ts;
+  int32 retc;
+  swi_topo_save(swed, &ts);
+  retc = lun_eclipse_when_loc_body(swed, tjd_start, ifl, geopos, tret, attr, backward, serr);
+  swi_topo_restore(swed, &ts);
+  return retc;
+}
+
+int32 CALL_CONV swe_lun_eclipse_when_loc(double tjd_start, int32 ifl, 
+     double *geopos, double *tret, double *attr, int32 backward, char *serr)
+{
+  return swe_ctx_lun_eclipse_when_loc(&swed, tjd_start, ifl, geopos, tret, attr, backward, serr);
+}
+
 
 /* 
  * function calculates planetary phenomena
@@ -3790,107 +3905,18 @@ static const double mag_elem[NMAG_ELEM][4] = {
                 {5.33, 0.32, 0, 0},     /* Juno */
                 {3.20, 0.32, 0, 0},     /* Vesta */
                 };
-int32 CALL_CONV swe_pheno(double tjd, int32 ipl, int32 iflag, double *attr, char *serr)
+
+/* swe_pheno(): apparent magnitude attr[4] from the phase angle attr[0],
+ * the apparent diameter attr[3] (Sun), the geocentric distance lbr[2] and
+ * the heliocentric distance lbr2[2]; dt is the light-time; serr2 receives
+ * a warning (Venus near phase angle 180) (until 3.01 part of swe_pheno()) */
+static void pheno_magnitude(struct swe_data *swed, double tjd, int32 ipl, double dt, double *attr, double *lbr, double *lbr2, char *serr2)
 {
-  int i;
-  double xx[6], xx2[6], xxs[6], lbr[6], lbr2[6], dt = 0, dd;
   double fac;
   double T, in, om, sinB;
   double ph1, ph2, me[2];
-  int32 iflagp, epheflag, retflag, epheflag2;
-  char serr2[AS_MAXCH];
-  *serr2 = '\0';
-  iflag &= ~(SEFLG_JPLHOR | SEFLG_JPLHOR_APPROX);
-  /* function calls for Pluto with asteroid number 134340
-   * are treated as calls for Pluto as main body SE_PLUTO */
-  if (ipl == SE_AST_OFFSET + 134340)
-    ipl = SE_PLUTO;
-  for (i = 0; i < 20; i++)
-    attr[i] = 0;
-  /* Ceres - Vesta must be SE_CERES etc., not 10001 etc. */
-  if (ipl > SE_AST_OFFSET && ipl <= SE_AST_OFFSET + 4)
-        ipl = ipl - SE_AST_OFFSET - 1 + SE_CERES;
-  iflag = iflag & (SEFLG_EPHMASK | 
-                   SEFLG_TRUEPOS | 
-                   SEFLG_J2000 | 
-                   SEFLG_NONUT |
-                   SEFLG_NOGDEFL |
-                   SEFLG_NOABERR |
-                   SEFLG_TOPOCTR);
-  iflagp = iflag & (SEFLG_EPHMASK | 
-                   SEFLG_TRUEPOS | 
-                   SEFLG_J2000 | 
-                   SEFLG_NONUT |
-                   SEFLG_NOABERR);
-  iflagp |= SEFLG_HELCTR;                
-  epheflag = iflag & SEFLG_EPHMASK;
-  /*  
-   * geocentric planet
-   */
-  if ((retflag = swe_calc(tjd, (int) ipl, iflag | SEFLG_XYZ, xx, serr)) == ERR)
-    /* int cast can be removed when swe_calc() gets int32 ipl definition */
-    return ERR;
-  // check epheflag and adjust iflag
-  epheflag2 = retflag & SEFLG_EPHMASK;
-  if (epheflag != epheflag2) {
-    iflag &= ~epheflag;
-    iflagp &= ~epheflag;
-    iflag |= epheflag2;
-    iflagp |= epheflag2;
-    epheflag = epheflag2;
-  }
-  if (swe_calc(tjd, (int) ipl, iflag, lbr, serr) == ERR)
-    /* int cast can be removed when swe_calc() gets int32 ipl definition */
-    return ERR;
-  /* if moon, we need sun as well, for magnitude */
-  if (ipl == SE_MOON) {
-    if (swe_calc(tjd, SE_SUN, iflag | SEFLG_XYZ, xxs, serr) == ERR)
-      return ERR;
-  }
-  if (ipl != SE_SUN && ipl != SE_EARTH &&
-    ipl != SE_MEAN_NODE && ipl != SE_TRUE_NODE &&
-    ipl != SE_MEAN_APOG && ipl != SE_OSCU_APOG) {
-    /*
-     * light time planet - earth
-     */
-    dt = lbr[2] * AUNIT / CLIGHT / 86400.0;     
-        if (iflag & SEFLG_TRUEPOS)
-      dt = 0;
-    /* 
-     * heliocentric planet at tjd - dt
-     */
-    if (swe_calc(tjd - dt, (int) ipl, iflagp | SEFLG_XYZ, xx2, serr) == ERR)
-    /* int cast can be removed when swe_calc() gets int32 ipl definition */
-      return ERR;
-    if (swe_calc(tjd - dt, (int) ipl, iflagp, lbr2, serr) == ERR)
-    /* int cast can be removed when swe_calc() gets int32 ipl definition */
-      return ERR;
-    /*
-     * phase angle
-     */
-    attr[0] = acos(swi_dot_prod_unit(xx, xx2)) * RADTODEG;
-    /*
-     * phase
-     */
-    attr[1] = (1 + cos(attr[0] * DEGTORAD)) / 2;
-  }
-  /*
-   * apparent diameter of disk
-   */
-  if (ipl < NDIAM)
-    dd = pla_diam[ipl];
-  else if (ipl > SE_AST_OFFSET)
-    dd = swed.ast_diam * 1000;	/* km -> m */
-  else
-    dd = 0;
-  if (lbr[2] < dd / 2 / AUNIT)
-    attr[3] = 180;  /* assume position on surface of earth */
-  else
-    attr[3] = asin(dd / 2 / AUNIT / lbr[2]) * 2 * RADTODEG;
-  /* 
-   * apparent magnitude 
-   */
-  if (ipl > SE_AST_OFFSET || (ipl < NMAG_ELEM && mag_elem[ipl][0] < 99)) {
+  // ipl >= 0: until 3.01.01 ipl -1 read before the tables (sec-04)
+  if (ipl > SE_AST_OFFSET || (ipl >= 0 && ipl < NMAG_ELEM && mag_elem[ipl][0] < 99)) {
     if (ipl == SE_SUN) {
       /* ratio apparent diameter : average diameter */
       fac = attr[3] / (asin(pla_diam[SE_SUN] / 2.0 / AUNIT) * 2 * RADTODEG);
@@ -3980,7 +4006,13 @@ int32 CALL_CONV swe_pheno(double tjd, int32 ipl, int32 iflag, double *attr, char
       sinB2 = (sin(in) * cos(lbr2[1] * DEGTORAD) 
                     * sin(lbr2[0] * DEGTORAD - om)
                     - cos(in) * sin(lbr2[1] * DEGTORAD));
-      sinB = fabs(sin((asin(sinB) + asin(sinB2)) / 2.0));/**/
+      /* if the Earth and the Sun are on opposite sides of the ring plane, B = 0
+       * (Hilton, see above); until Nov. 2026 the mean of the two signed tilts
+       * was taken (Saturn 0.034m too bright on 2025-05-04) */
+      if (sinB * sinB2 < 0)
+        sinB = 0;
+      else
+        sinB = fabs(sin((asin(sinB) + asin(sinB2)) / 2.0));
       attr[4] = -8.914 - 1.825 * sinB + 0.026 * a - 0.378 * sinB * pow(2.7182818,-2.25 * a);
       attr[4] += 5 * log10(lbr2[2] * lbr[2]);
     } else if (ipl == SE_URANUS) { 
@@ -4047,8 +4079,8 @@ int32 CALL_CONV swe_pheno(double tjd, int32 ipl, int32 iflag, double *attr, char
                 me[0] = 16.9;
                 me[1] = 0.15;
       } else {      /* other asteroids */
-        me[0] = swed.ast_H;
-        me[1] = swed.ast_G;
+        me[0] = swed->ast_H;
+        me[1] = swed->ast_G;
       }
       attr[4] = 5 * log10(lbr2[2] * lbr[2])
           + me[0]
@@ -4057,55 +4089,133 @@ int32 CALL_CONV swe_pheno(double tjd, int32 ipl, int32 iflag, double *attr, char
       attr[4] = 0;
     }
   }
+}
+
+int32 CALL_CONV swe_ctx_pheno(struct swe_data *swed, double tjd, int32 ipl, int32 iflag, double *attr, char *serr)
+{
+  int i;
+  double xx[6], xx2[6], xxs[6], lbr[6], lbr2[6], dt = 0, dd;
+  int32 iflagp, epheflag, retflag, epheflag2;
+  char serr2[AS_MAXCH];
+  *serr2 = '\0';
+  iflag &= ~(SEFLG_JPLHOR | SEFLG_JPLHOR_APPROX);
+  /* function calls for Pluto with asteroid number 134340
+   * are treated as calls for Pluto as main body SE_PLUTO */
+  if (ipl == SE_AST_OFFSET + 134340)
+    ipl = SE_PLUTO;
+  for (i = 0; i < 20; i++)
+    attr[i] = 0;
+  /* Ceres - Vesta must be SE_CERES etc., not 10001 etc. */
+  if (ipl > SE_AST_OFFSET && ipl <= SE_AST_OFFSET + 4)
+        ipl = ipl - SE_AST_OFFSET - 1 + SE_CERES;
+  iflag = iflag & (SEFLG_EPHMASK | 
+                   SEFLG_TRUEPOS | 
+                   SEFLG_J2000 | 
+                   SEFLG_NONUT |
+                   SEFLG_NOGDEFL |
+                   SEFLG_NOABERR |
+                   SEFLG_TOPOCTR);
+  iflagp = iflag & (SEFLG_EPHMASK | 
+                   SEFLG_TRUEPOS | 
+                   SEFLG_J2000 | 
+                   SEFLG_NONUT |
+                   SEFLG_NOABERR);
+  iflagp |= SEFLG_HELCTR;                
+  epheflag = iflag & SEFLG_EPHMASK;
+  /*  
+   * geocentric planet
+   */
+  if ((retflag = swe_ctx_calc(swed, tjd, (int) ipl, iflag | SEFLG_XYZ, xx, serr)) == ERR)
+    /* int cast can be removed when swe_calc() gets int32 ipl definition */
+    return ERR;
+  // check epheflag and adjust iflag
+  epheflag2 = retflag & SEFLG_EPHMASK;
+  if (epheflag != epheflag2) {
+    iflag &= ~epheflag;
+    iflagp &= ~epheflag;
+    iflag |= epheflag2;
+    iflagp |= epheflag2;
+    epheflag = epheflag2;
+  }
+  if (swe_ctx_calc(swed, tjd, (int) ipl, iflag, lbr, serr) == ERR)
+    /* int cast can be removed when swe_calc() gets int32 ipl definition */
+    return ERR;
+  /* if moon, we need sun as well, for magnitude */
+  if (ipl == SE_MOON) {
+    if (swe_ctx_calc(swed, tjd, SE_SUN, iflag | SEFLG_XYZ, xxs, serr) == ERR)
+      return ERR;
+  }
+  if (ipl != SE_SUN && ipl != SE_EARTH &&
+    ipl != SE_MEAN_NODE && ipl != SE_TRUE_NODE &&
+    ipl != SE_MEAN_APOG && ipl != SE_OSCU_APOG) {
+    /*
+     * light time planet - earth
+     */
+    dt = lbr[2] * AUNIT / CLIGHT / 86400.0;     
+        if (iflag & SEFLG_TRUEPOS)
+      dt = 0;
+    /* 
+     * heliocentric planet at tjd - dt
+     */
+    if (swe_ctx_calc(swed, tjd - dt, (int) ipl, iflagp | SEFLG_XYZ, xx2, serr) == ERR)
+    /* int cast can be removed when swe_calc() gets int32 ipl definition */
+      return ERR;
+    if (swe_ctx_calc(swed, tjd - dt, (int) ipl, iflagp, lbr2, serr) == ERR)
+    /* int cast can be removed when swe_calc() gets int32 ipl definition */
+      return ERR;
+    /*
+     * phase angle
+     */
+    attr[0] = swi_vec_angle(xx, xx2) * RADTODEG;
+    /*
+     * phase
+     */
+    attr[1] = (1 + cos(attr[0] * DEGTORAD)) / 2;
+  }
+  /*
+   * apparent diameter of disk
+   */
+  if (ipl >= 0 && ipl < NDIAM)
+    dd = pla_diam[ipl];
+  else if (ipl > SE_AST_OFFSET)
+    dd = swed->ast_diam * 1000;	/* km -> m */
+  else
+    dd = 0;
+  if (lbr[2] < dd / 2 / AUNIT)
+    attr[3] = 180;  /* assume position on surface of earth */
+  else
+    attr[3] = asin(dd / 2 / AUNIT / lbr[2]) * 2 * RADTODEG;
+  /* 
+   * apparent magnitude 
+   */
+  pheno_magnitude(swed, tjd, ipl, dt, attr, lbr, lbr2, serr2);  // since 3.02 a function
   if (ipl != SE_SUN && ipl != SE_EARTH) {
     /* 
      * elongation of planet
      */
-    if (swe_calc(tjd, SE_SUN, iflag | SEFLG_XYZ, xx2, serr) == ERR)
+    if (swe_ctx_calc(swed, tjd, SE_SUN, iflag | SEFLG_XYZ, xx2, serr) == ERR)
       return ERR;
-    if (swe_calc(tjd, SE_SUN, iflag, lbr2, serr) == ERR)
+    if (swe_ctx_calc(swed, tjd, SE_SUN, iflag, lbr2, serr) == ERR)
       return ERR;
-    attr[2] = acos(swi_dot_prod_unit(xx, xx2)) * RADTODEG;
+    attr[2] = swi_vec_angle(xx, xx2) * RADTODEG;
   }
   /* horizontal parallax */
   if (ipl == SE_MOON) {
     double sinhp, xm[6];
     /* geocentric horizontal parallax */
     /* Expl.Suppl. to the AA 1984, p.400 */
-    if (swe_calc(tjd, (int) ipl, epheflag|SEFLG_TRUEPOS|SEFLG_EQUATORIAL|SEFLG_RADIANS, xm, serr) == ERR)
+    if (swe_ctx_calc(swed, tjd, (int) ipl, epheflag|SEFLG_TRUEPOS|SEFLG_EQUATORIAL|SEFLG_RADIANS, xm, serr) == ERR)
       /* int cast can be removed when swe_calc() gets int32 ipl definition */
       return ERR;
     sinhp = EARTH_RADIUS / xm[2] / AUNIT;
     attr[5] = asin(sinhp) / DEGTORAD;
     /* topocentric horizontal parallax */
     if (iflag & SEFLG_TOPOCTR) {
-      if (swe_calc(tjd, (int) ipl, epheflag|SEFLG_XYZ|SEFLG_TOPOCTR, xm, serr) == ERR)
+      if (swe_ctx_calc(swed, tjd, (int) ipl, epheflag|SEFLG_XYZ|SEFLG_TOPOCTR, xm, serr) == ERR)
 	return ERR;
-      if (swe_calc(tjd, (int) ipl, epheflag|SEFLG_XYZ, xx, serr) == ERR)
+      if (swe_ctx_calc(swed, tjd, (int) ipl, epheflag|SEFLG_XYZ, xx, serr) == ERR)
 	return ERR;
-      attr[5] = acos(swi_dot_prod_unit(xm, xx)) / DEGTORAD;
-#if 0
-      {
-      /* Expl. Suppl. to the Astronomical Almanac 1984, p. 400;
-       * Does not take into account 
-       * - the topocentric distance of the moon
-       * - the distance of the observer from the geocenter 
-       */
-      double tsid, h, e, f = EARTH_OBLATENESS;
-      double cosz, sinz, phi;
-      /* local apparent sidereal time */
-      tsid = swe_sidtime(tjd - swe_deltat_ex(tjd, iflag, serr)) * 15 + swed.topd.geolon;
-      /* local hour angle of the moon */
-      h = swe_degnorm(tsid - xm[0] / DEGTORAD);
-      /* geocentric latitude of the observer */
-      e = sqrt(f * (2 - f));
-      phi = atan((1 - e * e) * tan(swed.topd.geolat * DEGTORAD));
-      /* sine of geocentric zenith angle of moon */
-      cosz = sin(xm[1]) * sin(phi) + cos(xm[1]) * cos(phi) * cos(h * DEGTORAD);
-      sinz = sqrt(1 - cosz * cosz);
-      attr[5] = asin(sinz * sinhp / (1 - sinz * sinhp)) / DEGTORAD;
-      }
-#endif
+      attr[5] = swi_vec_angle(xm, xx) / DEGTORAD;
     }
   }
   if (*serr2 != '\0' && serr != NULL)
@@ -4113,7 +4223,13 @@ int32 CALL_CONV swe_pheno(double tjd, int32 ipl, int32 iflag, double *attr, char
   return iflag;
 }
 
-int32 CALL_CONV swe_pheno_ut(double tjd_ut, int32 ipl, int32 iflag, double *attr, char *serr)
+int32 CALL_CONV swe_pheno(double tjd, int32 ipl, int32 iflag, double *attr, char *serr)
+{
+  return swe_ctx_pheno(&swed, tjd, ipl, iflag, attr, serr);
+}
+
+
+int32 CALL_CONV swe_ctx_pheno_ut(struct swe_data *swed, double tjd_ut, int32 ipl, int32 iflag, double *attr, char *serr)
 {
   double deltat;
   int32 retflag = OK;
@@ -4122,15 +4238,21 @@ int32 CALL_CONV swe_pheno_ut(double tjd_ut, int32 ipl, int32 iflag, double *attr
     epheflag = SEFLG_SWIEPH;
     iflag |= SEFLG_SWIEPH;
   }
-  deltat = swe_deltat_ex(tjd_ut, iflag, serr);
-  retflag = swe_pheno(tjd_ut + deltat, ipl, iflag, attr, serr);
+  deltat = swe_ctx_deltat_ex(swed, tjd_ut, iflag, serr);
+  retflag = swe_ctx_pheno(swed, tjd_ut + deltat, ipl, iflag, attr, serr);
   /* if ephe required is not ephe returned, adjust delta t: */
   if ((retflag & SEFLG_EPHMASK) != epheflag) {
-    deltat = swe_deltat_ex(tjd_ut, retflag, serr);
-    retflag = swe_pheno(tjd_ut + deltat, ipl, iflag, attr, serr);
+    deltat = swe_ctx_deltat_ex(swed, tjd_ut, retflag, serr);
+    retflag = swe_ctx_pheno(swed, tjd_ut + deltat, ipl, iflag, attr, serr);
   }
   return retflag;
 }
+
+int32 CALL_CONV swe_pheno_ut(double tjd_ut, int32 ipl, int32 iflag, double *attr, char *serr)
+{
+  return swe_ctx_pheno_ut(&swed, tjd_ut, ipl, iflag, attr, serr);
+}
+
 
 static int find_maximum(double y00, double y11, double y2, double dx, 
                         double *dxret, double *yret)
@@ -4147,7 +4269,25 @@ static int find_maximum(double y00, double y11, double y2, double dx,
   return OK;
 }
 
-static int find_zero(double y00, double y11, double y2, double dx, 
+/* square of the distance of the geocentre from the axis of the moon's
+ * shadow, i.e. from the line through the occulted body (xs) and the moon
+ * (xm), both geocentric cartesian (AU^2). Its minimum is the time of
+ * greatest eclipse (NASA: "the instant when the axis of the Moon's shadow
+ * passes closest to Earth's center", eclipse.gsfc.nasa.gov/SEcat5/SEcatkey.html).
+ * The square, because it is nearly a parabola in time also when the axis
+ * passes very close to the geocentre, where the distance itself has a sharp
+ * minimum that a parabola through 3 points does not fit (1991-07-11: 0.4 s). */
+static double shadow_axis_dist2(double *xs, double *xm)
+{
+  int m;
+  double d[3], c[3];
+  for (m = 0; m <= 2; m++)
+    d[m] = xs[m] - xm[m];
+  swi_cross_prod(xm, d, c);
+  return square_sum(c) / square_sum(d);
+}
+
+static int find_zero(double y00, double y11, double y2, double dx,
                         double *dxret, double *dxret2)
 {
   double a, b, c, x1, x2;
@@ -4163,7 +4303,7 @@ static int find_zero(double y00, double y11, double y2, double dx,
   return OK;
 }
 
-double rdi_twilight(int32 rsmi)
+static double rdi_twilight(int32 rsmi)
 {
   double rdi = 0;
   if (rsmi & SE_BIT_CIVIL_TWILIGHT) 
@@ -4198,11 +4338,12 @@ static double get_sun_rad_plus_refr(int32 ipl, double dd, int32 rsmi, double ref
 /* Simple fast algorithm for risings and settings of 
  * - planets Sun, Moon, Mercury - Pluto + Lunar Nodes and Fixed stars
  * Does not work well for geographic latitudes
- * > 65 N/S for the Sun
- * > 60 N/S for the Moon and the planets
- * and is called only for latitudes smaller than this.
+ * > 63 N/S for the Sun
+ * > 56 N/S for the Moon and the planets
+ * and is called only for latitudes smaller than this (until Nov. 2026
+ * 65 and 60: up to 13 s off, and a moonset missed at 60 N).
  */
-static int32 rise_set_fast(
+static int32 rise_set_fast(struct swe_data *swed, 
                double tjd_ut, int32 ipl,
 	       int32 epheflag, int32 rsmi,
                double *dgeo, 
@@ -4213,8 +4354,7 @@ static int32 rise_set_fast(
   int i;
   double xx[6], xaz[6], xaz2[6];
   double dd, dt, refr;
-  double dtsum = 0;
-  int32 iflag = epheflag & (SEFLG_JPLEPH|SEFLG_SWIEPH|SEFLG_MOSEPH); 
+  int32 iflag = epheflag & (SEFLG_JPLEPH|SEFLG_SWIEPH); 
   int32 iflagtopo = iflag | SEFLG_EQUATORIAL;
   double sda, armc, md, dmd, mdrise, rdi, tr, dalt;
   double decl;
@@ -4230,10 +4370,10 @@ static int32 rise_set_fast(
     facrise = -1;
   if (!(rsmi & SE_BIT_GEOCTR_NO_ECL_LAT)) {
     iflagtopo |= SEFLG_TOPOCTR;
-    swe_set_topo(dgeo[0], dgeo[1], dgeo[2]);
+    swe_ctx_set_topo(swed, dgeo[0], dgeo[1], dgeo[2]);
   }
 run_rise_again:
-  if (swe_calc_ut(tjd_ut, ipl, iflagtopo, xx, serr) == ERR) 
+  if (swe_ctx_calc_ut(swed, tjd_ut, ipl, iflagtopo, xx, serr) == ERR) 
     return ERR;
   /* the diurnal arc is a bit fuzzy, 
    * - because the object changes declination during the day
@@ -4254,23 +4394,16 @@ run_rise_again:
     sda = acos(sda) * RADTODEG;
   }
   // sidereal time at tjd_start
-  armc = swe_degnorm(swe_sidtime(tjd_ut) * 15 + dgeo[0]); 
+  armc = swe_degnorm(swe_ctx_sidtime(swed, tjd_ut) * 15 + dgeo[0]); 
   // meridian distance of object
   md = swe_degnorm(xx[0] - armc);
   mdrise = swe_degnorm(sda * facrise);
   //dmd = swe_degnorm(md - mdrise - 1);
   dmd = swe_degnorm(md - mdrise);
   // Avoid the risk of getting the event of next day:
-#if 0
-  if (dmd > 358) {
-    tjd_ut -= 0.1;
-    goto run_rise_again;
-  }
-#else
   if (dmd > 358) {
     dmd -= 360;
   }
-#endif
   // rough subsequent rising/setting time
   tr = tjd_ut + dmd / 360;
   /* if object is sun or moon and rising of upper limb is required,
@@ -4284,7 +4417,7 @@ run_rise_again:
     /* estimate atmospheric pressure */
     atpress = 1013.25 * pow(1 - 0.0065 * dgeo[2] / 288, 5.255);
   } 
-  swe_refrac_extended(0.000001, 0, atpress, attemp, const_lapse_rate, SE_APP_TO_TRUE, xx);
+  swe_refrac_extended(0.000001, 0, atpress, attemp, swed->lapse_rate, SE_APP_TO_TRUE, xx);
   refr = xx[1] - xx[0];
 //fprintf(stderr, "refr=%f, %f, %f\n", refr, xx[0], xx[1]);
   if (rsmi & SE_BIT_GEOCTR_NO_ECL_LAT) {
@@ -4294,22 +4427,24 @@ run_rise_again:
     tohor_flag = SE_EQU2HOR; // this is more efficient
     iflagtopo = iflag | SEFLG_EQUATORIAL;
     iflagtopo |= SEFLG_TOPOCTR;
-    swe_set_topo(dgeo[0], dgeo[1], dgeo[2]);
+    swe_ctx_set_topo(swed, dgeo[0], dgeo[1], dgeo[2]);
   }
   for (i = 0; i < nloop; i++) {
-    if (swe_calc_ut(tr, ipl, iflagtopo, xx, serr) == ERR)
+    if (swe_ctx_calc_ut(swed, tr, ipl, iflagtopo, xx, serr) == ERR)
       return ERR;
     if (rsmi & SE_BIT_GEOCTR_NO_ECL_LAT)
       xx[1] = 0;
     rdi = get_sun_rad_plus_refr(ipl, xx[2], rsmi, refr); 
-    swe_azalt(tr, tohor_flag, dgeo, atpress, attemp, xx, xaz);
-    swe_azalt(tr + 0.001, tohor_flag, dgeo, atpress, attemp, xx, xaz2);
+    swe_ctx_azalt(swed, tr, tohor_flag, dgeo, atpress, attemp, xx, xaz);
+    swe_ctx_azalt(swed, tr + 0.001, tohor_flag, dgeo, atpress, attemp, xx, xaz2);
     dd = (xaz2[1] - xaz[1]);
     dalt = xaz[1] + rdi;
     dt = dalt / dd / 1000.0;
-    if (dt > 0.1) dt = 0.1;
-    else if (dt < -0.1) dt = -0.1;
-    dtsum += dt;
+    if (dt > 0.1) {
+      dt = 0.1;
+    } else if (dt < -0.1) {
+      dt = -0.1;
+    }
     if ((0) && fabs(dt) > 5.0 / 86400.0 && nloop < 20)
       nloop++;
     tr -= dt;
@@ -4352,8 +4487,7 @@ run_rise_again:
  * tret         time of rise, set, meridian transits
  * serr[256]	error string
  * function return value -2 means that the body does not rise or set */
-#define SEFLG_EPHMASK	(SEFLG_JPLEPH|SEFLG_SWIEPH|SEFLG_MOSEPH)
-int32 CALL_CONV swe_rise_trans(
+static int32 rise_trans_body(struct swe_data *swed, 
                double tjd_ut, int32 ipl, char *starname,
 	       int32 epheflag, int32 rsmi,
                double *geopos, 
@@ -4365,9 +4499,13 @@ int32 CALL_CONV swe_rise_trans(
   /* Simple fast algorithm for risings and settings of 
    * - planets Sun, Moon, Mercury - Pluto + Lunar Nodes
    * Does not work well for geographic latitudes
-   * > 65 N/S for the Sun
-   * > 60 N/S for the Moon and the planets
-   * Beyond these limits, some risings or settings may be missed.
+   * > 63 N/S for the Sun
+   * > 56 N/S for the Moon and the planets
+   * Within them the fast method agrees with the slow one within 1 s
+   * (all risings and settings of 2025: Sun 63 N 0.85 s, Moon 56 N 0.71 s,
+   * planets 0.2 s; setest.md); beyond them the slow method is used.
+   * Until Nov. 2026 the limits were 65 and 60 (up to 13 s, one moonset
+   * missed at 60 N).
    */
   AS_BOOL do_fixstar = (starname != NULL && *starname != '\0');
   if (!do_fixstar
@@ -4375,17 +4513,84 @@ int32 CALL_CONV swe_rise_trans(
     && !(rsmi & SE_BIT_FORCE_SLOW_METHOD)
     && !(rsmi & (SE_BIT_CIVIL_TWILIGHT|SE_BIT_NAUTIC_TWILIGHT|SE_BIT_ASTRO_TWILIGHT))
     && (ipl >= SE_SUN && ipl <= SE_TRUE_NODE)
-    && (fabs(geopos[1]) <= 60 || (ipl == SE_SUN && fabs(geopos[1]) <= 65))
+    && (fabs(geopos[1]) <= 56 || (ipl == SE_SUN && fabs(geopos[1]) <= 63))
     ) {
-      retval = rise_set_fast(tjd_ut, ipl, epheflag, rsmi, geopos, atpress, attemp, tret, serr);
+      retval = rise_set_fast(swed, tjd_ut, ipl, epheflag, rsmi, geopos, atpress, attemp, tret, serr);
       return retval;
   }
-  return swe_rise_trans_true_hor(tjd_ut, ipl, starname, epheflag, rsmi, geopos, atpress, attemp, 0, tret, serr);
+  return swe_ctx_rise_trans_true_hor(swed, tjd_ut, ipl, starname, epheflag, rsmi, geopos, atpress, attemp, 0, tret, serr);
+}
+
+/* keeps the geographic position of the caller (since 3.01.00), see
+ * swi_topo_save() */
+int32 CALL_CONV swe_ctx_rise_trans(struct swe_data *swed, double tjd_ut, int32 ipl, char *starname, int32 epheflag, int32 rsmi, double *geopos, double atpress, double attemp, double *tret, char *serr)
+{
+  struct topo_save ts;
+  int32 retc;
+  swi_topo_save(swed, &ts);
+  retc = rise_trans_body(swed, tjd_ut, ipl, starname, epheflag, rsmi, geopos, atpress, attemp, tret, serr);
+  swi_topo_restore(swed, &ts);
+  return retc;
+}
+
+int32 CALL_CONV swe_rise_trans(
+               double tjd_ut, int32 ipl, char *starname,
+	       int32 epheflag, int32 rsmi,
+               double *geopos, 
+	       double atpress, double attemp,
+               double *tret,
+               char *serr)
+{
+  return swe_ctx_rise_trans(&swed, tjd_ut, ipl, starname, epheflag, rsmi, geopos, atpress, attemp, tret, serr);
+}
+
+
+/* apparent height of the upper limb (with SE_BIT_DISC_BOTTOM the lower
+ * limb) of a body above a horizon of height horhgt, for
+ * rise_trans_true_hor() (until 3.01 three copies there). xc: position of
+ * the body (overwritten by swe_azalt_rev() if refraction is used); xh:
+ * horizontal coordinates (output); dd: diameter of the body in m;
+ * *nazalt counts the calls of swe_azalt() and swe_azalt_rev(). */
+static double rise_app_height(struct swe_data *swed, double t, int32 ipl, int32 rsmi, double dd, double *xc, int32 tohor_flag, double *geopos, double atpress, double attemp, double horhgt, double *xh, int *nazalt)
+{
+  double curdist, rdi;
+  curdist = xc[2];
+  if (rsmi & SE_BIT_FIXED_DISC_SIZE) {
+    if (ipl == SE_SUN) {
+      curdist = 1.0;
+    } else if (ipl == SE_MOON) {
+      curdist = 0.00257;
+    }
+  }
+  /* apparent radius of disc */
+  rdi = asin( dd / 2 / AUNIT / curdist ) * RADTODEG;
+  /* true height of center of body */
+  swe_ctx_azalt(swed, t, tohor_flag, geopos, atpress, attemp, xc, xh);
+  (*nazalt)++;
+  if (rsmi & SE_BIT_DISC_BOTTOM) {
+    /* true height of bottom point of body */
+    xh[1] -= rdi;
+  } else {
+    /* true height of uppermost point of body */
+    xh[1] += rdi;
+  }
+  /* apparent height of uppermost point of body */
+  if (rsmi & SE_BIT_NO_REFRACTION) {
+    xh[1] -= horhgt;
+    return xh[1];
+  }
+  swe_ctx_azalt_rev(swed, t, SE_HOR2EQU, geopos, xh, xc);
+  (*nazalt)++;
+  swe_ctx_azalt(swed, t, SE_EQU2HOR, geopos, atpress, attemp, xc, xh);
+  (*nazalt)++;
+  xh[1] -= horhgt;
+  xh[2] -= horhgt;
+  return xh[2];
 }
 
 /* same as swe_rise_trans(), but allows to define the height of the horizon
  * at the point of the rising or setting (horhgt) */
-int32 CALL_CONV swe_rise_trans_true_hor(
+static int32 rise_trans_true_hor_body(struct swe_data *swed, 
                double tjd_ut, int32 ipl, char *starname,
 	       int32 epheflag, int32 rsmi,
                double *geopos, 
@@ -4395,16 +4600,15 @@ int32 CALL_CONV swe_rise_trans_true_hor(
                char *serr)
 {
   int i, j, k, ii, calc_culm, nculm = -1;
-  double tjd_et = tjd_ut + swe_deltat_ex(tjd_ut, epheflag, serr);
+  double tjd_et = tjd_ut + swe_ctx_deltat_ex(swed, tjd_ut, epheflag, serr);
   double xc[6], xh[20][6], ah[6], aha;
-  double tculm[4], tcu, tc[20], h[20], t2[6], dc[6], dtint, dx, rdi, dd = 0;
+  double tculm[4], tcu, tc[20], h[20], t2[6], dc[6], dtint, dx, dd = 0;
   int32 iflag = epheflag;
   int jmax = 14;
   double t, te, tt, dt, twohrs = 1.0 / 12.0;
-  double curdist;
   int32 tohor_flag = SE_EQU2HOR;
-int nazalt = 0;
-int ncalc = 0;
+  int nazalt = 0;
+  int ncalc = 0;
   AS_BOOL do_fixstar = (starname != NULL && *starname != '\0');
   if (geopos[2] < SEI_ECL_GEOALT_MIN || geopos[2] > SEI_ECL_GEOALT_MAX) {
     if (serr != NULL)
@@ -4414,7 +4618,7 @@ int ncalc = 0;
   // if horhgt == -100, set horhgt = dip of horizon, i.e. refracted height
   // of ocean if visible at horizon.
   if (horhgt == -100) {
-    horhgt = 0.0001 + calc_dip(geopos[2], atpress, attemp, const_lapse_rate);
+    horhgt = 0.0001 + calc_dip(geopos[2], atpress, attemp, swed->lapse_rate);
   }
   /*swi_set_tid_acc(tjd_ut, epheflag, 0, serr);*/
   /* function calls for Pluto with asteroid number 134340
@@ -4431,10 +4635,10 @@ int ncalc = 0;
     tohor_flag = SE_EQU2HOR;
     iflag |= SEFLG_EQUATORIAL;
     iflag |= SEFLG_TOPOCTR;
-    swe_set_topo(geopos[0], geopos[1], geopos[2]);
+    swe_ctx_set_topo(swed, geopos[0], geopos[1], geopos[2]);
   }
   if (rsmi & (SE_CALC_MTRANSIT | SE_CALC_ITRANSIT))
-    return calc_mer_trans(tjd_ut, ipl, epheflag, rsmi, 
+    return calc_mer_trans(swed, tjd_ut, ipl, epheflag, rsmi, 
 		geopos, starname, tret, serr);
   if (!(rsmi & (SE_CALC_RISE | SE_CALC_SET)))
     rsmi |= SE_CALC_RISE;
@@ -4454,14 +4658,14 @@ int ncalc = 0;
    * western half of the sky for a short time. 
    */
   if (do_fixstar) {
-    if (swe_fixstar(starname, tjd_et, iflag, xc, serr) == ERR)
+    if (swe_ctx_fixstar(swed, starname, tjd_et, iflag, xc, serr) == ERR)
       return ERR;
   } 
   for (ii = 0, t = tjd_ut - twohrs; ii <= jmax; ii++, t += twohrs) {
     tc[ii] = t;
     if (!do_fixstar) {
-      te = t + swe_deltat_ex(t, epheflag, serr);
-      if (swe_calc(te, ipl, iflag, xc, serr) == ERR)
+      te = t + swe_ctx_deltat_ex(swed, t, epheflag, serr);
+      if (swe_ctx_calc(swed, te, ipl, iflag, xc, serr) == ERR)
         return ERR;
 ncalc++;
     }
@@ -4473,46 +4677,14 @@ ncalc++;
         dd = 0;
       else if (rsmi & SE_BIT_DISC_CENTER)
         dd = 0;
-      else if (ipl < NDIAM)
+      else if (ipl >= 0 && ipl < NDIAM)
         dd = pla_diam[ipl];
       else if (ipl > SE_AST_OFFSET)
-        dd = swed.ast_diam * 1000;	/* km -> m */
+        dd = swed->ast_diam * 1000;	/* km -> m */
       else
         dd = 0;
     }
-    curdist = xc[2];
-    if (rsmi & SE_BIT_FIXED_DISC_SIZE) {
-      if (ipl == SE_SUN) {
-        curdist = 1.0;
-      } else if (ipl == SE_MOON) {
-        curdist = 0.00257;
-      }
-    }
-    /* apparent radius of disc */
-    rdi = asin( dd / 2 / AUNIT / curdist ) * RADTODEG;
-    /* true height of center of body */
-    swe_azalt(t, tohor_flag, geopos, atpress, attemp, xc, xh[ii]);
-nazalt++;
-    if (rsmi & SE_BIT_DISC_BOTTOM) {
-      /* true height of bottom point of body */
-      xh[ii][1] -= rdi;
-    } else {
-      /* true height of uppermost point of body */
-      xh[ii][1] += rdi;
-    }
-    /* apparent height of uppermost point of body */
-    if (rsmi & SE_BIT_NO_REFRACTION) {
-      xh[ii][1] -= horhgt;
-      h[ii] = xh[ii][1];
-    } else {
-      swe_azalt_rev(t, SE_HOR2EQU, geopos, xh[ii], xc);
-nazalt++;
-      swe_azalt(t, SE_EQU2HOR, geopos, atpress, attemp, xc, xh[ii]);
-nazalt++;
-      xh[ii][1] -= horhgt;
-      xh[ii][2] -= horhgt;
-      h[ii] = xh[ii][2];
-    }
+    h[ii] = rise_app_height(swed, t, ipl, rsmi, dd, xc, tohor_flag, geopos, atpress, attemp, horhgt, xh[ii], &nazalt);
     calc_culm = 0;
     if (ii > 1) {
       dc[0] = xh[ii-2][1];
@@ -4531,15 +4703,15 @@ nazalt++;
       dt /= 3;
       for (; dt > 0.0001; dt /= 3) {
         for (i = 0, tt = tcu - dt; i < 3; tt += dt, i++) {
-          te = tt + swe_deltat_ex(tt, epheflag, serr);
+          te = tt + swe_ctx_deltat_ex(swed, tt, epheflag, serr);
           if (!do_fixstar) {
-            if (swe_calc(te, ipl, iflag, xc, serr) == ERR)
+            if (swe_ctx_calc(swed, te, ipl, iflag, xc, serr) == ERR)
               return ERR;
 	  }
 	  if (rsmi & SE_BIT_GEOCTR_NO_ECL_LAT)
 	    xc[1] = 0;
 	  ncalc++;
-          swe_azalt(tt, tohor_flag, geopos, atpress, attemp, xc, ah);
+          swe_ctx_azalt(swed, tt, tohor_flag, geopos, atpress, attemp, xc, ah);
 	  nazalt++;
 	  ah[1] -= horhgt;
           dc[i] = ah[1];
@@ -4547,8 +4719,13 @@ nazalt++;
         find_maximum(dc[0], dc[1], dc[2], dt, &dtint, &dx);
         tcu += dtint + dt;
       }
-      nculm++;
-      tculm[nculm] = tcu;
+      // at most 4 culminations (tculm[4], tc[20]); near a pole a star's
+      // altitude can have more extrema (until 3.01.01 written past
+      // tculm[]; T. van der Ham, 7-dec-2026, sec-16)
+      if (nculm < 3) {
+        nculm++;
+        tculm[nculm] = tcu;
+      }
     }
   }
   /* note: there can be a rise or set on the poles, even if 
@@ -4564,46 +4741,14 @@ nazalt++;
         }
         tc[j] = tculm[i];
         if (!do_fixstar) {
-          te = tc[j] + swe_deltat_ex(tc[j], epheflag, serr);
-          if (swe_calc(te, ipl, iflag, xc, serr) == ERR)
+          te = tc[j] + swe_ctx_deltat_ex(swed, tc[j], epheflag, serr);
+          if (swe_ctx_calc(swed, te, ipl, iflag, xc, serr) == ERR)
             return ERR;
 	  if (rsmi & SE_BIT_GEOCTR_NO_ECL_LAT)
 	    xc[1] = 0;
 ncalc++;
         }
-        curdist = xc[2];
-        if (rsmi & SE_BIT_FIXED_DISC_SIZE) {
-          if ( ipl == SE_SUN ) {
-            curdist = 1.0;
-          } else if (ipl == SE_MOON) {
-            curdist = 0.00257;
-          }
-        }
-        /* apparent radius of disc */
-        rdi = asin( dd / 2 / AUNIT / curdist ) * RADTODEG;
-        /* true height of center of body */
-        swe_azalt(tc[j], tohor_flag, geopos, atpress, attemp, xc, ah);
-nazalt++;
-        if (rsmi & SE_BIT_DISC_BOTTOM) {
-          /* true height of bottom point of body */
-          ah[1] -= rdi;
-        } else {
-	  /* true height of uppermost point of body */
-	  ah[1] += rdi;
-        }
-        /* apparent height of uppermost point of body */
-	if (rsmi & SE_BIT_NO_REFRACTION) {
-	  ah[1] -= horhgt;
-	  h[j] = ah[1];
-	} else {
-	  swe_azalt_rev(tc[j], SE_HOR2EQU, geopos, ah, xc);
-nazalt++;
-	  swe_azalt(tc[j], SE_EQU2HOR, geopos, atpress, attemp, xc, ah);
-nazalt++;
-	  ah[1] -= horhgt;
-	  ah[2] -= horhgt;
-	  h[j] = ah[2];
-	}
+        h[j] = rise_app_height(swed, tc[j], ipl, rsmi, dd, xc, tohor_flag, geopos, atpress, attemp, horhgt, ah, &nazalt);
         jmax++;
         break;
       }
@@ -4626,46 +4771,14 @@ nazalt++;
     for (i = 0; i < 20; i++) {
       t = (t2[0] + t2[1]) / 2;
       if (!do_fixstar) {
-        te = t + swe_deltat_ex(t, epheflag, serr);
-        if (swe_calc(te, ipl, iflag, xc, serr) == ERR)
+        te = t + swe_ctx_deltat_ex(swed, t, epheflag, serr);
+        if (swe_ctx_calc(swed, te, ipl, iflag, xc, serr) == ERR)
           return ERR;
 	if (rsmi & SE_BIT_GEOCTR_NO_ECL_LAT)
 	  xc[1] = 0;
 ncalc++;
       }
-      curdist = xc[2];
-      if (rsmi & SE_BIT_FIXED_DISC_SIZE) {
-        if (ipl == SE_SUN) {
-          curdist = 1.0;
-        } else if (ipl == SE_MOON) {
-          curdist = 0.00257;
-        }
-      }
-      /* apparent radius of disc */
-      rdi = asin( dd / 2 / AUNIT / curdist ) * RADTODEG;
-      /* true height of center of body */
-      swe_azalt(t, tohor_flag, geopos, atpress, attemp, xc, ah);
-nazalt++;
-      if (rsmi & SE_BIT_DISC_BOTTOM) {
-        /* true height of bottom point of body */
-        ah[1] -= rdi;
-      } else {
-	/* true height of uppermost point of body */
-	ah[1] += rdi;
-      }
-      /* apparent height of uppermost point of body */
-      if (rsmi & SE_BIT_NO_REFRACTION) {
-	ah[1] -= horhgt;
-	aha = ah[1];
-      } else {
-	swe_azalt_rev(t, SE_HOR2EQU, geopos, ah, xc);
-	nazalt++;
-	swe_azalt(t, SE_EQU2HOR, geopos, atpress, attemp, xc, ah);
-	nazalt++;
-	ah[1] -= horhgt;
-	ah[2] -= horhgt;
-	aha = ah[2];
-      }
+      aha = rise_app_height(swed, t, ipl, rsmi, dd, xc, tohor_flag, geopos, atpress, attemp, horhgt, ah, &nazalt);
       if (aha * dc[0] <= 0) {
         dc[1] = aha;
         t2[1] = t;
@@ -4676,8 +4789,8 @@ nazalt++;
     }
     if (t > tjd_ut) {
      *tret = t;
-//  fprintf(stderr, "nazalt=%d\n", nazalt);
-//  fprintf(stderr, "ncalc=%d\n", ncalc);
+    if (0)  fprintf(stderr, "nazalt=%d\n", nazalt);
+    if (0)  fprintf(stderr, "ncalc=%d\n", ncalc);
      return OK;
     }
   }
@@ -4686,7 +4799,32 @@ nazalt++;
   return -2; /* no t of rise or set found */
 }
 
-static int32 calc_mer_trans(
+/* keeps the geographic position of the caller (since 3.01.00), see
+ * swi_topo_save() */
+int32 CALL_CONV swe_ctx_rise_trans_true_hor(struct swe_data *swed, double tjd_ut, int32 ipl, char *starname, int32 epheflag, int32 rsmi, double *geopos, double atpress, double attemp, double horhgt, double *tret, char *serr)
+{
+  struct topo_save ts;
+  int32 retc;
+  swi_topo_save(swed, &ts);
+  retc = rise_trans_true_hor_body(swed, tjd_ut, ipl, starname, epheflag, rsmi, geopos, atpress, attemp, horhgt, tret, serr);
+  swi_topo_restore(swed, &ts);
+  return retc;
+}
+
+int32 CALL_CONV swe_rise_trans_true_hor(
+               double tjd_ut, int32 ipl, char *starname,
+	       int32 epheflag, int32 rsmi,
+               double *geopos, 
+	       double atpress, double attemp,
+	       double horhgt,
+               double *tret,
+               char *serr)
+{
+  return swe_ctx_rise_trans_true_hor(&swed, tjd_ut, ipl, starname, epheflag, rsmi, geopos, atpress, attemp, horhgt, tret, serr);
+}
+
+
+static int32 calc_mer_trans(struct swe_data *swed, 
                double tjd_ut, int32 ipl, int32 epheflag, int32 rsmi,
                double *geopos,
                char *starname, 
@@ -4694,25 +4832,26 @@ static int32 calc_mer_trans(
                char *serr)
 {
   int i;
-  double tjd_et = tjd_ut + swe_deltat_ex(tjd_ut, epheflag, serr);
+  double tjd_et = tjd_ut + swe_ctx_deltat_ex(swed, tjd_ut, epheflag, serr);
   double armc, armc0, arxc, x0[6], x[6], t, te;
   double mdd;
   int32 iflag = epheflag;
   AS_BOOL do_fixstar = (starname != NULL && *starname != '\0');
   iflag &= SEFLG_EPHMASK;
   *tret = 0;
-  iflag |= (SEFLG_EQUATORIAL | SEFLG_TOPOCTR);
-  armc0 = swe_sidtime(tjd_ut) + geopos[0] / 15;
+  /* with speed: the step below needs the body's motion in right ascension */
+  iflag |= (SEFLG_EQUATORIAL | SEFLG_TOPOCTR | SEFLG_SPEED);
+  armc0 = swe_ctx_sidtime(swed, tjd_ut) + geopos[0] / 15;
   if (armc0 >= 24)
     armc0 -= 24;
   if (armc0 < 0)
     armc0 += 24;
   armc0 *= 15;
   if (do_fixstar) {
-    if (swe_fixstar(starname, tjd_et, iflag, x0, serr) == ERR)
+    if (swe_ctx_fixstar(swed, starname, tjd_et, iflag, x0, serr) == ERR)
       return ERR;
   } else {
-    if (swe_calc(tjd_et, ipl, iflag, x0, serr) == ERR)
+    if (swe_ctx_calc(swed, tjd_et, ipl, iflag, x0, serr) == ERR)
       return ERR;
   }
   /*
@@ -4720,6 +4859,7 @@ static int32 calc_mer_trans(
    */
   x[0] = x0[0];
   x[1] = x0[1];
+  x[3] = x0[3];
   t = tjd_ut;
   arxc = armc0;
   if (rsmi & SE_CALC_ITRANSIT)
@@ -4728,8 +4868,12 @@ static int32 calc_mer_trans(
     mdd = swe_degnorm(x[0] - arxc);
     if (i > 0 && mdd > 180)
       mdd -= 360;
-    t += mdd / 361;
-    armc = swe_sidtime(t) + geopos[0] / 15;
+    /* the meridian moves 360.985647 degrees per day relative to the
+     * equinox, the body x[3] degrees per day in right ascension (until
+     * 26-nov-2026: mdd / 361, which neglected the body's motion; Moon
+     * transits were up to 0.8 s off after 4 iterations) */
+    t += mdd / (360.985647 - x[3]);
+    armc = swe_ctx_sidtime(swed, t) + geopos[0] / 15;
     if (armc >= 24)
       armc -= 24;
     if (armc < 0)
@@ -4738,9 +4882,14 @@ static int32 calc_mer_trans(
       arxc = armc;
     if (rsmi & SE_CALC_ITRANSIT)
       arxc = swe_degnorm(arxc + 180);
-    if (!do_fixstar) {
-      te = t + swe_deltat_ex(t, epheflag, serr);
-      if (swe_calc(te, ipl, iflag, x, serr) == ERR)
+    /* a fixed star too: its apparent right ascension changes (aberration,
+     * nutation; Polaris until 26-nov-2026 up to 1.8 s off) */
+    te = t + swe_ctx_deltat_ex(swed, t, epheflag, serr);
+    if (do_fixstar) {
+      if (swe_ctx_fixstar(swed, starname, te, iflag, x, serr) == ERR)
+	return ERR;
+    } else {
+      if (swe_ctx_calc(swed, te, ipl, iflag, x, serr) == ERR)
 	return ERR;
     }
   }
@@ -5062,619 +5211,726 @@ static const double plmass[9] = {
   136566000,        /* Pluto */
 };
 static const int ipl_to_elem[15] = {2, 0, 0, 1, 3, 4, 5, 6, 7, 0, 0, 0, 0, 0, 2,};
+/* local variables and parameters of swe_nod_aps(), shared with its parts
+ * (until 3.01 one function of 590 lines) */
+struct nodaps_vars {
+  struct swe_data *swed;
+  double tjd_et;
+  int32 ipl, iflag, method;
+  double *xnasc, *xndsc, *xperi, *xaphe;
+  char *serr;
+  int ij;
+  int i;
+  int j;
+  int32 iplx;
+  int32 ipli;
+  int istart;
+  int iend;
+  int32 iflJ2000;
+  double daya;
+  double plm;
+  double t;
+  double dt;
+  double x[6];
+  double xx[24];
+  double *xp;
+  double xobs[6];
+  double x2000[6];
+  double xpos[3][6];
+  double xnorm[6];
+  double xposm[6];
+  double xn[3][6];
+  double xs[3][6];
+  double xq[3][6];
+  double xa[3][6];
+  double xobs2[6];
+  double x2[6];
+  double *xna;
+  double *xnd;
+  double *xpe;
+  double *xap;
+  double incl;
+  double sema;
+  double ecce;
+  double parg;
+  double ea;
+  double vincl;
+  double vsema;
+  double vecce;
+  double pargx;
+  double eax;
+  struct plan_data *pedp;
+  struct plan_data *psbdp;
+  struct plan_data pldat;
+  double *xsun;
+  double *xear;
+  const double *ep;
+  double Gmsm;
+  double dzmin;
+  double rxy;
+  double rxyz;
+  double fac;
+  double sgn;
+  double sinnode;
+  double cosnode;
+  double sinincl;
+  double cosincl;
+  double sinu;
+  double cosu;
+  double sinE;
+  double cosE;
+  double cosE2;
+  double uu;
+  double ny;
+  double ny2;
+  double c2;
+  double v2;
+  double pp;
+  double ro;
+  double ro2;
+  double rn;
+  double rn2;
+  struct epsilon *oe;
+  AS_BOOL is_true_nodaps;
+  AS_BOOL do_aberr;
+  AS_BOOL do_defl;
+  AS_BOOL do_focal_point;
+  AS_BOOL ellipse_is_bary;
+  int32 iflg0;
+};
+
+/* swe_nod_aps(): mean nodes and apsides (until 3.01 part of swe_nod_aps()) */
+static int32 nod_aps_mean(struct nodaps_vars *v)
+{
+  if (v->ipl == SE_MOON) {
+    swi_mean_lunar_elements(v->swed, v->tjd_et, v->iflag, &v->xna[0], &v->xna[3], &v->xpe[0], &v->xpe[3]);
+    v->incl = MOON_MEAN_INCL;
+    v->vincl = 0;
+    v->ecce = MOON_MEAN_ECC;
+    v->vecce = 0;
+    v->sema = MOON_MEAN_DIST / AUNIT;
+    v->vsema = 0;
+  } else {
+    v->iplx = ipl_to_elem[v->ipl];
+    v->ep = el_incl[v->iplx];
+    v->incl = v->ep[0] + v->ep[1] * v->t + v->ep[2] * v->t * v->t + v->ep[3] * v->t * v->t * v->t;
+    v->vincl = v->ep[1] / 36525;
+    v->ep = el_sema[v->iplx];
+    v->sema = v->ep[0] + v->ep[1] * v->t + v->ep[2] * v->t * v->t + v->ep[3] * v->t * v->t * v->t;
+    v->vsema = v->ep[1] / 36525;
+    v->ep = el_ecce[v->iplx];
+    v->ecce = v->ep[0] + v->ep[1] * v->t + v->ep[2] * v->t * v->t + v->ep[3] * v->t * v->t * v->t;
+    v->vecce = v->ep[1] / 36525;
+    v->ep = el_node[v->iplx];
+    /* ascending node */
+    v->xna[0] = v->ep[0] + v->ep[1] * v->t + v->ep[2] * v->t * v->t + v->ep[3] * v->t * v->t * v->t;
+    v->xna[3] = v->ep[1] / 36525;
+    /* perihelion */
+    v->ep = el_peri[v->iplx];
+    v->xpe[0] = v->ep[0] + v->ep[1] * v->t + v->ep[2] * v->t * v->t + v->ep[3] * v->t * v->t * v->t;
+    v->xpe[3] = v->ep[1] / 36525;
+  }
+  /* descending node */
+  v->xnd[0] = swe_degnorm(v->xna[0] + 180);
+  v->xnd[3] = v->xna[3];
+  /* angular distance of perihelion from node */
+  v->parg = v->xpe[0] = swe_degnorm(v->xpe[0] - v->xna[0]);
+  v->pargx = v->xpe[3] = swe_degnorm(v->xpe[0] + v->xpe[3]  - v->xna[3]);
+  /* transform from orbital plane to mean ecliptic of date */
+  swe_cotrans(v->xpe, v->xpe, -v->incl);
+  /* xpe+3 is aux. position, not speed!!! */ 
+  swe_cotrans(v->xpe+3, v->xpe+3, -v->incl-v->vincl);	
+  /* add node again */
+  v->xpe[0] = swe_degnorm(v->xpe[0] + v->xna[0]);
+  /* xpe+3 is aux. position, not speed!!! */ 
+  v->xpe[3] = swe_degnorm(v->xpe[3] + v->xna[0] + v->xna[3]);
+  /* speed */
+  v->xpe[3] = swe_degnorm(v->xpe[3] - v->xpe[0]);
+  v->xpe[4] -= v->xpe[1];
+  /* heliocentric distance of perihelion and aphelion */
+  v->xpe[2] = v->sema * (1 - v->ecce);
+  v->xpe[5] = (v->sema + v->vsema) * (1 - v->ecce - v->vecce) - v->xpe[2];
+  /* aphelion */
+  v->xap[0] = swe_degnorm(v->xpe[0] + 180);
+  v->xap[1] = -v->xpe[1];
+  v->xap[3] = v->xpe[3];
+  v->xap[4] = -v->xpe[4];
+  if (v->do_focal_point) {
+    v->xap[2] = v->sema * v->ecce * 2;
+    v->xap[5] = (v->sema + v->vsema) * (v->ecce + v->vecce) * 2 - v->xap[2];
+  } else {
+    v->xap[2] = v->sema * (1 + v->ecce);
+    v->xap[5] = (v->sema + v->vsema) * (1 + v->ecce + v->vecce) - v->xap[2];
+  }
+  /* heliocentric distance of nodes */
+  v->ea = atan(tan(-v->parg * DEGTORAD / 2) * sqrt((1-v->ecce)/(1+v->ecce))) * 2;
+  v->eax = atan(tan(-v->pargx * DEGTORAD / 2) * sqrt((1-v->ecce-v->vecce)/(1+v->ecce+v->vecce))) * 2;
+  v->xna[2] = v->sema * (cos(v->ea) - v->ecce) / cos(v->parg * DEGTORAD);
+  v->xna[5] = (v->sema+v->vsema) * (cos(v->eax) - v->ecce - v->vecce) / cos(v->pargx * DEGTORAD);
+  v->xna[5] -= v->xna[2];
+  v->ea = atan(tan((180 - v->parg) * DEGTORAD / 2) * sqrt((1-v->ecce)/(1+v->ecce))) * 2;
+  v->eax = atan(tan((180 - v->pargx) * DEGTORAD / 2) * sqrt((1-v->ecce-v->vecce)/(1+v->ecce+v->vecce))) * 2;
+  v->xnd[2] = v->sema * (cos(v->ea) - v->ecce) / cos((180 - v->parg) * DEGTORAD);
+  v->xnd[5] = (v->sema+v->vsema) * (cos(v->eax) - v->ecce - v->vecce) / cos((180 - v->pargx) * DEGTORAD);
+  v->xnd[5] -= v->xnd[2];
+  /* no light-time correction because speed is extremely small */
+  for (v->i = 0, v->xp = v->xx; v->i < 4; v->i++, v->xp += 6) {
+    /* to cartesian coordinates */
+    v->xp[0] *= DEGTORAD;
+    v->xp[1] *= DEGTORAD;
+    v->xp[3] *= DEGTORAD;
+    v->xp[4] *= DEGTORAD;
+    swi_polcart_sp(v->xp, v->xp);
+  }
+/***************************************
+ * "true" or osculating nodes and apsides 
+ ***************************************/
+  return OK;
+}
+
+/* swe_nod_aps(): osculating nodes and apsides (until 3.01 part of swe_nod_aps()) */
+static int32 nod_aps_osc(struct nodaps_vars *v)
+{
+  /* first, we need a heliocentric distance of the planet */
+  if (swe_ctx_calc(v->swed, v->tjd_et, v->ipli, v->iflg0, v->x, v->serr) == ERR)
+    return ERR;
+  v->iflJ2000 = (v->iflag & SEFLG_EPHMASK)|SEFLG_J2000|SEFLG_EQUATORIAL|SEFLG_XYZ|SEFLG_TRUEPOS|SEFLG_NONUT|SEFLG_SPEED;
+  v->ellipse_is_bary = FALSE;
+  if (v->ipli != SE_MOON) {
+    if ((v->method & SE_NODBIT_OSCU_BAR) && v->x[2] > 6) {
+      v->iflJ2000 |= SEFLG_BARYCTR; /* only planets beyond Jupiter */
+      v->ellipse_is_bary = TRUE;
+    } else {
+      v->iflJ2000 |= SEFLG_HELCTR;
+    }
+  }
+  /* we need three positions and three speeds
+   * for three nodes/apsides. from the three node positions,
+   * the speed of the node will be computed. */
+  if (v->ipli == SE_MOON) {
+    v->dt = NODE_CALC_INTV;
+    v->dzmin = 1e-15;
+    v->Gmsm = GEOGCONST * (1 + 1 / EARTH_MOON_MRAT) /AUNIT/AUNIT/AUNIT*86400.0*86400.0;
+  } else {
+    if ((v->ipli >= SE_MERCURY && v->ipli <= SE_PLUTO) || v->ipli == SE_EARTH)
+      v->plm = 1 / plmass[ipl_to_elem[v->ipl]];
+    else
+      v->plm = 0;
+    v->dt = NODE_CALC_INTV * 10 * v->x[2];
+    v->dzmin = 1e-15 * v->dt / NODE_CALC_INTV;
+    v->Gmsm = HELGRAVCONST * (1 + v->plm) /AUNIT/AUNIT/AUNIT*86400.0*86400.0;
+  }
+  if (v->iflag & SEFLG_SPEED) {
+    v->istart = 0;
+    v->iend = 2;
+  } else {
+    v->istart = v->iend = 0;
+    v->dt = 0;
+  }
+  for (v->i = v->istart, v->t = v->tjd_et - v->dt; v->i <= v->iend; v->i++, v->t += v->dt) {
+    if (v->istart == v->iend)
+      v->t = v->tjd_et;
+    if (swe_ctx_calc(v->swed, v->t, v->ipli, v->iflJ2000, v->xpos[v->i], v->serr) == ERR)
+      return ERR;
+    /* the EMB is used instead of the earth */
+    if (v->ipli == SE_EARTH) {
+      if (swe_ctx_calc(v->swed, v->t, SE_MOON, v->iflJ2000 & ~(SEFLG_BARYCTR|SEFLG_HELCTR), v->xposm, v->serr) == ERR)
+        return ERR;
+      for (v->j = 0; v->j <= 5; v->j++)
+        v->xpos[v->i][v->j] += v->xposm[v->j] / (EARTH_MOON_MRAT + 1.0);
+    }
+    /* xpos[] comes from swe_calc() in the J2000 frame: no second frame bias
+     * (until 27-nov-2026 it was applied twice, 0.01 - 0.02 arcsec) */
+    swi_plan_for_osc_elem(v->swed, v->iflg0 | SEFLG_ICRS, v->t, v->xpos[v->i]);
+  }
+  for (v->i = v->istart; v->i <= v->iend; v->i++) {
+    if (fabs(v->xpos[v->i][5]) < v->dzmin)
+      v->xpos[v->i][5] = v->dzmin;
+    v->fac = v->xpos[v->i][2] / v->xpos[v->i][5];
+    v->sgn = v->xpos[v->i][5] / fabs(v->xpos[v->i][5]);
+    for (v->j = 0; v->j <= 2; v->j++) {
+      v->xn[v->i][v->j] = (v->xpos[v->i][v->j] - v->fac * v->xpos[v->i][v->j+3]) * v->sgn;
+      v->xs[v->i][v->j] = -v->xn[v->i][v->j];
+    }
+  }
+  for (v->i = v->istart; v->i <= v->iend; v->i++) {
+    /* node */
+    v->rxy =  sqrt(v->xn[v->i][0] * v->xn[v->i][0] + v->xn[v->i][1] * v->xn[v->i][1]);
+    v->cosnode = v->xn[v->i][0] / v->rxy;	
+    v->sinnode = v->xn[v->i][1] / v->rxy;
+    /* inclination */
+    swi_cross_prod(v->xpos[v->i], v->xpos[v->i]+3, v->xnorm);
+    v->rxy =  v->xnorm[0] * v->xnorm[0] + v->xnorm[1] * v->xnorm[1];
+    v->c2 = (v->rxy + v->xnorm[2] * v->xnorm[2]);
+    v->rxyz = sqrt(v->c2);
+    v->rxy = sqrt(v->rxy);
+    v->sinincl = v->rxy / v->rxyz;
+    v->cosincl = sqrt(1 - v->sinincl * v->sinincl);
+    if (v->xnorm[2] < 0) v->cosincl = -v->cosincl; /* retrograde asteroid, e.g. 20461 Dioretsa */
+    /* argument of latitude */
+    v->cosu = v->xpos[v->i][0] * v->cosnode + v->xpos[v->i][1] * v->sinnode;
+    v->sinu = v->xpos[v->i][2] / v->sinincl;	
+    v->uu = atan2(v->sinu, v->cosu);	
+    /* semi-axis */
+    v->rxyz = sqrt(square_sum(v->xpos[v->i]));
+    v->v2 = square_sum((v->xpos[v->i]+3));
+    v->sema = 1 / (2 / v->rxyz - v->v2 / v->Gmsm);	
+    /* eccentricity */
+    v->pp = v->c2 / v->Gmsm;
+    v->ecce = sqrt(1 - v->pp / v->sema);	
+    /* eccentric anomaly */
+    v->cosE = 1 / v->ecce * (1 - v->rxyz / v->sema);	
+    v->sinE = 1 / v->ecce / sqrt(v->sema * v->Gmsm) * dot_prod(v->xpos[v->i], (v->xpos[v->i]+3));
+    /* true anomaly */
+    v->ny = 2 * atan(sqrt((1+v->ecce)/(1-v->ecce)) * v->sinE / (1 + v->cosE));
+    /* distance of perihelion from ascending node */
+    v->xq[v->i][0] = swi_mod2PI(v->uu - v->ny);
+    v->xq[v->i][1] = 0;			/* latitude */
+    v->xq[v->i][2] = v->sema * (1 - v->ecce);	/* distance of perihelion */
+    /* transformation to ecliptic coordinates */
+    swi_polcart(v->xq[v->i], v->xq[v->i]);
+    swi_coortrf2(v->xq[v->i], v->xq[v->i], -v->sinincl, v->cosincl);
+    swi_cartpol(v->xq[v->i], v->xq[v->i]);
+    /* adding node, we get perihelion in ecl. coord. */
+    v->xq[v->i][0] += atan2(v->sinnode, v->cosnode);
+    v->xa[v->i][0] = swi_mod2PI(v->xq[v->i][0] + PI);
+    v->xa[v->i][1] = -v->xq[v->i][1];
+    if (v->do_focal_point) {
+      v->xa[v->i][2] = v->sema * v->ecce * 2;	/* distance of aphelion */
+    } else {
+      v->xa[v->i][2] = v->sema * (1 + v->ecce);	/* distance of aphelion */
+    }
+    swi_polcart(v->xq[v->i], v->xq[v->i]);
+    swi_polcart(v->xa[v->i], v->xa[v->i]);
+    /* new distance of node from orbital ellipse:
+     * true anomaly of node: */
+    v->ny = swi_mod2PI(v->ny - v->uu);
+    v->ny2 = swi_mod2PI(v->ny + PI);
+    /* eccentric anomaly */
+    v->cosE = cos(2 * atan(tan(v->ny / 2) / sqrt((1+v->ecce) / (1-v->ecce))));
+    v->cosE2 = cos(2 * atan(tan(v->ny2 / 2) / sqrt((1+v->ecce) / (1-v->ecce))));
+    /* new distance */
+    v->rn = v->sema * (1 - v->ecce * v->cosE);
+    v->rn2 = v->sema * (1 - v->ecce * v->cosE2);
+    /* old node distance */
+    v->ro = sqrt(square_sum(v->xn[v->i]));
+    v->ro2 = sqrt(square_sum(v->xs[v->i]));
+    /* correct length of position vector */
+    for (v->j = 0; v->j <= 2; v->j++) {
+      v->xn[v->i][v->j] *= v->rn / v->ro;
+      v->xs[v->i][v->j] *= v->rn2 / v->ro2;
+    }
+  }
+  for (v->i = 0; v->i <= 2; v->i++) {
+    if (v->iflag & SEFLG_SPEED) {
+      v->xpe[v->i] = v->xq[1][v->i];
+      v->xpe[v->i+3] = (v->xq[2][v->i] - v->xq[0][v->i]) / v->dt / 2;
+      v->xap[v->i] = v->xa[1][v->i];
+      v->xap[v->i+3] = (v->xa[2][v->i] - v->xa[0][v->i]) / v->dt / 2;
+      v->xna[v->i] = v->xn[1][v->i];
+      v->xna[v->i+3] = (v->xn[2][v->i] - v->xn[0][v->i]) / v->dt / 2;
+      v->xnd[v->i] = v->xs[1][v->i];
+      v->xnd[v->i+3] = (v->xs[2][v->i] - v->xs[0][v->i]) / v->dt / 2;
+    } else {
+      v->xpe[v->i] = v->xq[0][v->i];
+      v->xpe[v->i+3] = 0;
+      v->xap[v->i] = v->xa[0][v->i];
+      v->xap[v->i+3] = 0;
+      v->xna[v->i] = v->xn[0][v->i];
+      v->xna[v->i+3] = 0;
+      v->xnd[v->i] = v->xs[0][v->i];
+      v->xnd[v->i+3] = 0;
+    }
+  }
+  v->is_true_nodaps = TRUE;
+  return OK;
+}
+
+/* swe_nod_aps(): the planet for the save area, observer, conversions (until 3.01 part of swe_nod_aps()) */
+static int32 nod_aps_end(struct nodaps_vars *v)
+{
+/* to set the variables required in the save area,
+ * i.e. ecliptic, nutation, barycentric sun, earth
+ * we compute the planet */
+if (v->ipli == SE_MOON && (v->iflag & (SEFLG_HELCTR | SEFLG_BARYCTR))) {
+  swi_force_app_pos_etc(v->swed);
+  if (swe_ctx_calc(v->swed, v->tjd_et, SE_SUN, v->iflg0, v->x, v->serr) == ERR)
+    return ERR;
+} else {
+  if (swe_ctx_calc(v->swed, v->tjd_et, v->ipli, v->iflg0 | (v->iflag & SEFLG_TOPOCTR), v->x, v->serr) == ERR)
+    return ERR;
+}
+/***********************
+ * position of observer
+ ***********************/
+if (v->iflag & SEFLG_TOPOCTR) {
+  /* geocentric position of observer */
+  if (swi_get_observer(v->swed, v->tjd_et, v->iflag, FALSE, v->xobs, v->serr) != OK)
+    return ERR;
+  /*for (i = 0; i <= 5; i++)
+    xobs[i] = swed.topd.xobs[i];*/
+} else {
+  for (v->i = 0; v->i <= 5; v->i++)
+    v->xobs[v->i] = 0;
+}
+if (v->iflag & (SEFLG_HELCTR | SEFLG_BARYCTR)) {
+  if (v->iflag & SEFLG_HELCTR)
+    for (v->i = 0; v->i <= 5; v->i++)
+      v->xobs[v->i] = v->xsun[v->i];
+} else if (v->ipl == SE_SUN) {
+  for (v->i = 0; v->i <= 5; v->i++)
+    v->xobs[v->i] = v->xsun[v->i];
+} else {
+  /* barycentric position of observer */
+  for (v->i = 0; v->i <= 5; v->i++)
+    v->xobs[v->i] += v->xear[v->i];
+}
+/* ecliptic obliqity */
+if (v->iflag & SEFLG_J2000)
+  v->oe = &v->swed->oec2000;
+else
+  v->oe = &v->swed->oec;
+/*************************************************
+ * conversions shared by mean and osculating points
+ *************************************************/
+for (v->ij = 0, v->xp = v->xx; v->ij < 4; v->ij++, v->xp += 6) {
+  /* no nodes for earth */
+  if (v->ipli == SE_EARTH && v->ij <= 1) {
+    for (v->i = 0; v->i <= 5; v->i++)
+  	v->xp[v->i] = 0;
+    continue;
+  }
+  /*********************
+   * to equator 
+   *********************/
+  if (v->is_true_nodaps && !(v->iflag & SEFLG_NONUT)) {
+    swi_coortrf2(v->xp, v->xp, -v->swed->nut.snut, v->swed->nut.cnut);
+    if (v->iflag & SEFLG_SPEED)
+      swi_coortrf2(v->xp+3, v->xp+3, -v->swed->nut.snut, v->swed->nut.cnut);
+  }
+  /* the points are in the ecliptic of date: obliquity of date, also with
+   * SEFLG_J2000 (until 27-nov-2026 the J2000 obliquity: latitude errors of
+   * (eps(t) - eps(J2000)) * sin(lon), 0.47 arcsec per year) */
+  swi_coortrf2(v->xp, v->xp, -v->swed->oec.seps, v->swed->oec.ceps);
+  swi_coortrf2(v->xp+3, v->xp+3, -v->swed->oec.seps, v->swed->oec.ceps);
+  if (v->is_true_nodaps) {
+    /****************************
+     * to mean ecliptic of date 
+     ****************************/
+    if (!(v->iflag & SEFLG_NONUT))
+	swi_nutate(v->swed, v->xp, v->iflag, TRUE);
+  }
+  /*********************
+   * to J2000 
+   *********************/
+  swi_precess(v->swed, v->xp, v->tjd_et, v->iflag, J_TO_J2000);
+  if (v->iflag & SEFLG_SPEED)
+    swi_precess_speed(v->swed, v->xp, v->tjd_et, v->iflag, J_TO_J2000);
+//      fprintf(stderr, "%.17f, %.17f, %.17f, %.17f, %.17f, %.17f\n", xp[0], xp[1], xp[2], xp[3], xp[4], xp[5]);
+  /*********************
+   * to barycenter 
+   *********************/
+  if (v->ipli == SE_MOON) {
+    for (v->i = 0; v->i <= 5; v->i++)
+      v->xp[v->i] += v->xear[v->i];
+  } else {
+    if (!v->ellipse_is_bary)
+      for (v->j = 0; v->j <= 5; v->j++)
+        v->xp[v->j] += v->xsun[v->j];
+  }
+  /*********************
+   * to correct center 
+   *********************/
+  for (v->j = 0; v->j <= 5; v->j++)
+    v->xp[v->j] -= v->xobs[v->j];
+      /* geocentric perigee/apogee of sun */
+  if (v->ipl == SE_SUN && !(v->iflag & (SEFLG_HELCTR | SEFLG_BARYCTR)))
+    for (v->j = 0; v->j <= 5; v->j++)
+      v->xp[v->j] = -v->xp[v->j];
+  /*********************
+   * light deflection 
+   *********************/
+  v->dt = sqrt(square_sum(v->xp)) * AUNIT / CLIGHT / 86400.0;     
+  if (v->do_defl)
+    swi_deflect_light(v->swed, v->xp, v->dt, v->iflag);
+  /*********************
+   * aberration 
+   *********************/
+  if (v->do_aberr) {
+    swi_aberr_light(v->xp, v->xobs, v->iflag);
+    /* 
+     * Apparent speed is also influenced by
+     * the difference of speed of the earth between t and t-dt. 
+     * Neglecting this would result in an error of several 0.1"
+     */
+    if (v->iflag & SEFLG_SPEED) {
+      /* get barycentric sun and earth for t-dt into save area */
+      if (swe_ctx_calc(v->swed, v->tjd_et - v->dt, v->ipli, v->iflg0 | (v->iflag & SEFLG_TOPOCTR), v->x2, v->serr) == ERR)
+        return ERR;
+      if (v->iflag & SEFLG_TOPOCTR) {
+        /* geocentric position of observer */
+        /* if (swi_get_observer(tjd_et - dt, iflag, FALSE, xobs, serr) != OK)
+          return ERR;*/
+        for (v->i = 0; v->i <= 5; v->i++)
+          v->xobs2[v->i] = v->swed->topd.xobs[v->i];
+      } else {
+        for (v->i = 0; v->i <= 5; v->i++)
+          v->xobs2[v->i] = 0;
+      }
+      if (v->iflag & (SEFLG_HELCTR | SEFLG_BARYCTR)) {
+        if (v->iflag & SEFLG_HELCTR)
+          for (v->i = 0; v->i <= 5; v->i++)
+            v->xobs2[v->i] = v->xsun[v->i];
+      } else if (v->ipl == SE_SUN) {
+        for (v->i = 0; v->i <= 5; v->i++)
+          v->xobs2[v->i] = v->xsun[v->i];
+      } else {
+        /* barycentric position of observer */
+        for (v->i = 0; v->i <= 5; v->i++)
+          v->xobs2[v->i] += v->xear[v->i];
+      }
+      for (v->i = 3; v->i <= 5; v->i++) 
+        v->xp[v->i] += v->xobs[v->i] - v->xobs2[v->i];
+      /* The above call of swe_calc() has destroyed the
+       * parts of the save area 
+       * (i.e. bary sun, earth nutation matrix!). 
+       * to restore it:
+       */
+      // with the planet itself, which was last computed for t - dt and is
+      // therefore computed again (until 3.02 SE_SUN: its result came from
+      // the cache, Earth and Sun of t - dt stayed in the save area, and the
+      // descending node, perihelion and aphelion with SEFLG_SPEED were off,
+      // e.g. Mars 4e-6 deg, Jupiter 1.2e-4 deg)
+      if (swe_ctx_calc(v->swed, v->tjd_et, v->ipli, v->iflg0 | (v->iflag & SEFLG_TOPOCTR), v->x2, v->serr) == ERR)
+        return ERR;
+    }
+  }
+  /*********************
+   * precession
+   *********************/
+  /* save J2000 coordinates; required for sidereal positions */
+  for (v->j = 0; v->j <= 5; v->j++)
+    v->x2000[v->j] = v->xp[v->j];
+  if (!(v->iflag & SEFLG_J2000)) {
+    swi_precess(v->swed, v->xp, v->tjd_et, v->iflag, J2000_TO_J);
+    if (v->iflag & SEFLG_SPEED)
+      swi_precess_speed(v->swed, v->xp, v->tjd_et, v->iflag, J2000_TO_J);
+  }
+  /*********************
+   * nutation           
+   *********************/
+  if (!(v->iflag & SEFLG_NONUT))
+    swi_nutate(v->swed, v->xp, v->iflag, FALSE);
+  /* now we have equatorial cartesian coordinates; keep them */
+  for (v->j = 0; v->j <= 5; v->j++)
+    v->pldat.xreturn[18+v->j] = v->xp[v->j];
+  /************************************************
+   * transformation to ecliptic.                  *
+   * with sidereal calc. this will be overwritten *
+   * afterwards.                                  *
+   ************************************************/
+  swi_coortrf2(v->xp, v->xp, v->oe->seps, v->oe->ceps);
+  if (v->iflag & SEFLG_SPEED)
+    swi_coortrf2(v->xp+3, v->xp+3, v->oe->seps, v->oe->ceps);
+  if (!(v->iflag & SEFLG_NONUT)) {
+    swi_coortrf2(v->xp, v->xp, v->swed->nut.snut, v->swed->nut.cnut);
+    if (v->iflag & SEFLG_SPEED)
+      swi_coortrf2(v->xp+3, v->xp+3, v->swed->nut.snut, v->swed->nut.cnut);
+  }
+  /* now we have ecliptic cartesian coordinates */
+  for (v->j = 0; v->j <= 5; v->j++)
+    v->pldat.xreturn[6+v->j] = v->xp[v->j];
+  /************************************
+   * sidereal positions               *
+   ************************************/
+  if (v->iflag & SEFLG_SIDEREAL) {
+    /* project onto ecliptic t0 */
+    if (v->swed->sidd.sid_mode & SE_SIDBIT_ECL_T0) {
+      if (swi_trop_ra2sid_lon(v->swed, v->x2000, v->pldat.xreturn+6, v->pldat.xreturn+18, v->iflag) != OK)
+        return ERR;
+    /* project onto solar system equator */
+    } else if (v->swed->sidd.sid_mode & SE_SIDBIT_SSY_PLANE) {
+      if (swi_trop_ra2sid_lon_sosy(v->swed, v->x2000, v->pldat.xreturn+6, v->iflag) != OK)
+        return ERR;
+    } else {
+    /* traditional algorithm */
+      swi_cartpol_sp(v->pldat.xreturn+6, v->pldat.xreturn); 
+	if (swi_get_ayanamsa_ex(v->swed, v->tjd_et, v->iflag, &v->daya, v->serr) == ERR)
+	  return ERR;
+      v->pldat.xreturn[0] -= v->daya * DEGTORAD;
+      swi_polcart_sp(v->pldat.xreturn, v->pldat.xreturn+6); 
+    }
+  } 
+  if ((v->iflag & SEFLG_XYZ) && (v->iflag & SEFLG_EQUATORIAL)) {
+    for (v->j = 0; v->j <= 5; v->j++)
+      v->xp[v->j] = v->pldat.xreturn[18+v->j];
+    continue;
+  }
+  if (v->iflag & SEFLG_XYZ) {
+    for (v->j = 0; v->j <= 5; v->j++)
+      v->xp[v->j] = v->pldat.xreturn[6+v->j];
+    continue;
+  }
+  /************************************************
+   * transformation to polar coordinates          *
+   ************************************************/
+  swi_cartpol_sp(v->pldat.xreturn+18, v->pldat.xreturn+12); 
+  swi_cartpol_sp(v->pldat.xreturn+6, v->pldat.xreturn); 
+  /********************** 
+   * radians to degrees *
+   **********************/
+  if (!(v->iflag & SEFLG_RADIANS)) {
+    for (v->j = 0; v->j < 2; v->j++) {
+	v->pldat.xreturn[v->j] *= RADTODEG;		/* ecliptic */
+	v->pldat.xreturn[v->j+3] *= RADTODEG;
+	v->pldat.xreturn[v->j+12] *= RADTODEG;	/* equator */
+	v->pldat.xreturn[v->j+15] *= RADTODEG;
+    }
+  }
+  if (v->iflag & SEFLG_EQUATORIAL) {
+    for (v->j = 0; v->j <= 5; v->j++)
+      v->xp[v->j] = v->pldat.xreturn[12+v->j];
+    continue;
+  } else {
+    for (v->j = 0; v->j <= 5; v->j++)
+      v->xp[v->j] = v->pldat.xreturn[v->j];
+    continue;
+  }
+}
+for (v->i = 0; v->i <= 5; v->i++) {
+  if (v->i > 2 && !(v->iflag & SEFLG_SPEED))
+    v->xna[v->i] = v->xnd[v->i] = v->xpe[v->i] = v->xap[v->i] = 0;
+  if (v->xnasc != NULL)
+    v->xnasc[v->i] = v->xna[v->i];
+  if (v->xndsc != NULL)
+    v->xndsc[v->i] = v->xnd[v->i];
+  if (v->xperi != NULL)
+    v->xperi[v->i] = v->xpe[v->i];
+  if (v->xaphe != NULL)
+    v->xaphe[v->i] = v->xap[v->i];
+}
+return OK;
+}
+
+int32 CALL_CONV swe_ctx_nod_aps(struct swe_data *swed, double tjd_et, int32 ipl, int32 iflag, 
+                      int32  method,
+                      double *xnasc, double *xndsc, 
+                      double *xperi, double *xaphe, 
+                      char *serr)
+{
+  struct nodaps_vars nv, *v = &nv;
+  v->swed = swed; v->tjd_et = tjd_et; v->ipl = ipl; v->iflag = iflag;
+  v->method = method; v->xnasc = xnasc; v->xndsc = xndsc; v->xperi = xperi;
+  v->xaphe = xaphe; v->serr = serr;
+  v->t = (v->tjd_et - J2000) / 36525;
+  v->pedp = &v->swed->pldat[SEI_EARTH];
+  v->psbdp = &v->swed->pldat[SEI_SUNBARY];
+  v->xsun = v->psbdp->x;
+  v->xear = v->pedp->x;
+  v->is_true_nodaps = FALSE;
+  v->do_aberr = !(v->iflag & (SEFLG_TRUEPOS | SEFLG_NOABERR));
+  v->do_defl = !(v->iflag & SEFLG_TRUEPOS) && !(v->iflag & SEFLG_NOGDEFL);
+  v->do_focal_point = v->method & SE_NODBIT_FOPOINT;
+  v->ellipse_is_bary = FALSE;
+  v->iflag &= ~(SEFLG_JPLHOR | SEFLG_JPLHOR_APPROX);
+  /* function calls for Pluto with asteroid number 134340
+   * are treated as calls for Pluto as main body SE_PLUTO */
+  if (v->ipl == SE_AST_OFFSET + 134340)
+    v->ipl = SE_PLUTO;
+  v->xna = v->xx; 
+  v->xnd = v->xx+6; 
+  v->xpe = v->xx+12; 
+  v->xap = v->xx+18;
+  v->xpos[0][0] = 0; /* to shut up mint */
+  /* to get control over the save area: */
+  swi_force_app_pos_etc(v->swed);
+  v->method %= SE_NODBIT_FOPOINT;
+  v->ipli = v->ipl;
+  if (v->ipl == SE_SUN) 
+    v->ipli = SE_EARTH;
+  if (v->ipl == SE_MOON) {
+    v->do_defl = FALSE;
+    if (!(v->iflag & SEFLG_HELCTR))
+      v->do_aberr = FALSE;
+  }
+  /* J2000 and sidereal positions without nutation, as plaus_iflag() does for
+   * swe_calc() (27-nov-2026) */
+  if (v->iflag & (SEFLG_J2000 | SEFLG_SIDEREAL))
+    v->iflag |= SEFLG_NONUT;
+  v->iflg0 = (v->iflag & (SEFLG_EPHMASK|SEFLG_NONUT)) | SEFLG_SPEED | SEFLG_TRUEPOS;
+  if (v->ipli != SE_MOON)
+    v->iflg0 |= SEFLG_HELCTR;
+  if (v->ipl == SE_MEAN_NODE || v->ipl == SE_TRUE_NODE || 
+	  v->ipl == SE_MEAN_APOG || v->ipl == SE_OSCU_APOG || 
+	  v->ipl < 0 || 
+	  (v->ipl >= SE_NPLANETS && v->ipl <= SE_AST_OFFSET)) 
+	  // (ipl >= SE_FICT_OFFSET && ipl - SE_FICT_OFFSET < SE_NFICT_ELEM)) 
+	  {
+    if (v->serr != NULL)
+      sprintf(v->serr, "nodes/apsides for planet %5.0f are not implemented", (double) v->ipl);
+    if (v->xnasc != NULL)
+      for (v->i = 0; v->i <= 5; v->i++)
+	v->xnasc[v->i] = 0;
+    if (v->xndsc != NULL)
+      for (v->i = 0; v->i <= 5; v->i++)
+	v->xndsc[v->i] = 0;
+    if (v->xaphe != NULL)
+      for (v->i = 0; v->i <= 5; v->i++)
+	v->xaphe[v->i] = 0;
+    if (v->xperi != NULL)
+      for (v->i = 0; v->i <= 5; v->i++)
+	v->xperi[v->i] = 0;
+    return ERR;
+  }
+  for (v->i = 0; v->i < 24; v->i++)
+    v->xx[v->i] = 0;
+  /***************************************
+   * mean nodes and apsides 
+   ***************************************/
+  /* mean points only for Sun - Neptune */
+  if ((v->method == 0 || (v->method & SE_NODBIT_MEAN)) &&
+        ((v->ipl >= SE_SUN && v->ipl <= SE_NEPTUNE) || v->ipl == SE_EARTH)) {
+    if (nod_aps_mean(v) == ERR)
+      return ERR;
+  } else {
+    if (nod_aps_osc(v) == ERR)
+      return ERR;
+  }
+  return nod_aps_end(v);
+}
+
 int32 CALL_CONV swe_nod_aps(double tjd_et, int32 ipl, int32 iflag, 
                       int32  method,
                       double *xnasc, double *xndsc, 
                       double *xperi, double *xaphe, 
                       char *serr)
 {
-  int ij, i, j;
-  int32 iplx;
-  int32 ipli;
-  int istart, iend;
-  int32 iflJ2000;
-  double daya, plm;
-  double t = (tjd_et - J2000) / 36525, dt;
-  double x[6], xx[24], *xp, xobs[6], x2000[6]; 
-  double xpos[3][6], xnorm[6];
-  double xposm[6];
-  double xn[3][6], xs[3][6];
-  double xq[3][6], xa[3][6];
-  double xobs2[6], x2[6];
-  double *xna, *xnd, *xpe, *xap;
-  double incl, sema, ecce, parg, ea, vincl, vsema, vecce, pargx, eax;
-  struct plan_data *pedp = &swed.pldat[SEI_EARTH];
-  struct plan_data *psbdp = &swed.pldat[SEI_SUNBARY];
-  struct plan_data pldat;
-  double *xsun = psbdp->x;
-  double *xear = pedp->x;
-  const double *ep;
-  double Gmsm, dzmin;
-  double rxy, rxyz, fac, sgn;
-  double sinnode, cosnode, sinincl, cosincl, sinu, cosu, sinE, cosE, cosE2;
-  double uu, ny, ny2, c2, v2, pp, ro, ro2, rn, rn2;
-  struct epsilon *oe;
-  AS_BOOL is_true_nodaps = FALSE;
-  AS_BOOL do_aberr = !(iflag & (SEFLG_TRUEPOS | SEFLG_NOABERR));
-  AS_BOOL do_defl = !(iflag & SEFLG_TRUEPOS) && !(iflag & SEFLG_NOGDEFL);
-  AS_BOOL do_focal_point = method & SE_NODBIT_FOPOINT;
-  AS_BOOL ellipse_is_bary = FALSE;
-  int32 iflg0;
-  iflag &= ~(SEFLG_JPLHOR | SEFLG_JPLHOR_APPROX);
-  /* function calls for Pluto with asteroid number 134340
-   * are treated as calls for Pluto as main body SE_PLUTO */
-  if (ipl == SE_AST_OFFSET + 134340)
-    ipl = SE_PLUTO;
-  xna = xx; 
-  xnd = xx+6; 
-  xpe = xx+12; 
-  xap = xx+18;
-  xpos[0][0] = 0; /* to shut up mint */
-  /* to get control over the save area: */
-  swi_force_app_pos_etc();
-  method %= SE_NODBIT_FOPOINT;
-  ipli = ipl;
-  if (ipl == SE_SUN) 
-    ipli = SE_EARTH;
-  if (ipl == SE_MOON) {
-    do_defl = FALSE;
-    if (!(iflag & SEFLG_HELCTR))
-      do_aberr = FALSE;
-  }
-  iflg0 = (iflag & (SEFLG_EPHMASK|SEFLG_NONUT)) | SEFLG_SPEED | SEFLG_TRUEPOS;
-  if (ipli != SE_MOON)
-    iflg0 |= SEFLG_HELCTR;
-  if (ipl == SE_MEAN_NODE || ipl == SE_TRUE_NODE || 
-	  ipl == SE_MEAN_APOG || ipl == SE_OSCU_APOG || 
-	  ipl < 0 || 
-	  (ipl >= SE_NPLANETS && ipl <= SE_AST_OFFSET)) 
-	  // (ipl >= SE_FICT_OFFSET && ipl - SE_FICT_OFFSET < SE_NFICT_ELEM)) 
-	  {
-    if (serr != NULL)
-      sprintf(serr, "nodes/apsides for planet %5.0f are not implemented", (double) ipl);
-    if (xnasc != NULL)
-      for (i = 0; i <= 5; i++)
-	xnasc[i] = 0;
-    if (xndsc != NULL)
-      for (i = 0; i <= 5; i++)
-	xndsc[i] = 0;
-    if (xaphe != NULL)
-      for (i = 0; i <= 5; i++)
-	xaphe[i] = 0;
-    if (xperi != NULL)
-      for (i = 0; i <= 5; i++)
-	xperi[i] = 0;
-    return ERR;
-  }
-  for (i = 0; i < 24; i++)
-    xx[i] = 0;
-  /***************************************
-   * mean nodes and apsides 
-   ***************************************/
-  /* mean points only for Sun - Neptune */
-  if ((method == 0 || (method & SE_NODBIT_MEAN)) &&
-        ((ipl >= SE_SUN && ipl <= SE_NEPTUNE) || ipl == SE_EARTH)) {
-    if (ipl == SE_MOON) {
-      swi_mean_lunar_elements(tjd_et, &xna[0], &xna[3], &xpe[0], &xpe[3]);
-      incl = MOON_MEAN_INCL;
-      vincl = 0;
-      ecce = MOON_MEAN_ECC;
-      vecce = 0;
-      sema = MOON_MEAN_DIST / AUNIT;
-      vsema = 0;
-    } else {
-      iplx = ipl_to_elem[ipl];
-      ep = el_incl[iplx];
-      incl = ep[0] + ep[1] * t + ep[2] * t * t + ep[3] * t * t * t;
-      vincl = ep[1] / 36525;
-      ep = el_sema[iplx];
-      sema = ep[0] + ep[1] * t + ep[2] * t * t + ep[3] * t * t * t;
-      vsema = ep[1] / 36525;
-      ep = el_ecce[iplx];
-      ecce = ep[0] + ep[1] * t + ep[2] * t * t + ep[3] * t * t * t;
-      vecce = ep[1] / 36525;
-      ep = el_node[iplx];
-      /* ascending node */
-      xna[0] = ep[0] + ep[1] * t + ep[2] * t * t + ep[3] * t * t * t;
-      xna[3] = ep[1] / 36525;
-      /* perihelion */
-      ep = el_peri[iplx];
-      xpe[0] = ep[0] + ep[1] * t + ep[2] * t * t + ep[3] * t * t * t;
-      xpe[3] = ep[1] / 36525;
-    }
-    /* descending node */
-    xnd[0] = swe_degnorm(xna[0] + 180);
-    xnd[3] = xna[3];
-    /* angular distance of perihelion from node */
-    parg = xpe[0] = swe_degnorm(xpe[0] - xna[0]);
-    pargx = xpe[3] = swe_degnorm(xpe[0] + xpe[3]  - xna[3]);
-    /* transform from orbital plane to mean ecliptic of date */
-    swe_cotrans(xpe, xpe, -incl);
-    /* xpe+3 is aux. position, not speed!!! */ 
-    swe_cotrans(xpe+3, xpe+3, -incl-vincl);	
-    /* add node again */
-    xpe[0] = swe_degnorm(xpe[0] + xna[0]);
-    /* xpe+3 is aux. position, not speed!!! */ 
-    xpe[3] = swe_degnorm(xpe[3] + xna[0] + xna[3]);
-    /* speed */
-    xpe[3] = swe_degnorm(xpe[3] - xpe[0]);
-    /* heliocentric distance of perihelion and aphelion */
-    xpe[2] = sema * (1 - ecce);
-    xpe[5] = (sema + vsema) * (1 - ecce - vecce) - xpe[2];
-    /* aphelion */
-    xap[0] = swe_degnorm(xpe[0] + 180);
-    xap[1] = -xpe[1];
-    xap[3] = xpe[3];
-    xap[4] = -xpe[4];
-    if (do_focal_point) {
-      xap[2] = sema * ecce * 2;
-      xap[5] = (sema + vsema) * (ecce + vecce) * 2 - xap[2];
-    } else {
-      xap[2] = sema * (1 + ecce);
-      xap[5] = (sema + vsema) * (1 + ecce + vecce) - xap[2];
-    }
-    /* heliocentric distance of nodes */
-    ea = atan(tan(-parg * DEGTORAD / 2) * sqrt((1-ecce)/(1+ecce))) * 2;
-    eax = atan(tan(-pargx * DEGTORAD / 2) * sqrt((1-ecce-vecce)/(1+ecce+vecce))) * 2;
-    xna[2] = sema * (cos(ea) - ecce) / cos(parg * DEGTORAD);
-    xna[5] = (sema+vsema) * (cos(eax) - ecce - vecce) / cos(pargx * DEGTORAD);
-    xna[5] -= xna[2];
-    ea = atan(tan((180 - parg) * DEGTORAD / 2) * sqrt((1-ecce)/(1+ecce))) * 2;
-    eax = atan(tan((180 - pargx) * DEGTORAD / 2) * sqrt((1-ecce-vecce)/(1+ecce+vecce))) * 2;
-    xnd[2] = sema * (cos(ea) - ecce) / cos((180 - parg) * DEGTORAD);
-    xnd[5] = (sema+vsema) * (cos(eax) - ecce - vecce) / cos((180 - pargx) * DEGTORAD);
-    xnd[5] -= xnd[2];
-    /* no light-time correction because speed is extremely small */
-    for (i = 0, xp = xx; i < 4; i++, xp += 6) {
-      /* to cartesian coordinates */
-      xp[0] *= DEGTORAD;
-      xp[1] *= DEGTORAD;
-      xp[3] *= DEGTORAD;
-      xp[4] *= DEGTORAD;
-      swi_polcart_sp(xp, xp);
-    }
-  /***************************************
-   * "true" or osculating nodes and apsides 
-   ***************************************/
-  } else {
-    /* first, we need a heliocentric distance of the planet */
-    if (swe_calc(tjd_et, ipli, iflg0, x, serr) == ERR)
-      return ERR;
-    iflJ2000 = (iflag & SEFLG_EPHMASK)|SEFLG_J2000|SEFLG_EQUATORIAL|SEFLG_XYZ|SEFLG_TRUEPOS|SEFLG_NONUT|SEFLG_SPEED;
-    ellipse_is_bary = FALSE;
-    if (ipli != SE_MOON) {
-      if ((method & SE_NODBIT_OSCU_BAR) && x[2] > 6) {
-        iflJ2000 |= SEFLG_BARYCTR; /* only planets beyond Jupiter */
-        ellipse_is_bary = TRUE;
-      } else {
-        iflJ2000 |= SEFLG_HELCTR;
-      }
-    }
-    /* we need three positions and three speeds
-     * for three nodes/apsides. from the three node positions,
-     * the speed of the node will be computed. */
-    if (ipli == SE_MOON) {
-      dt = NODE_CALC_INTV;
-      dzmin = 1e-15;
-      Gmsm = GEOGCONST * (1 + 1 / EARTH_MOON_MRAT) /AUNIT/AUNIT/AUNIT*86400.0*86400.0;
-    } else {
-      if ((ipli >= SE_MERCURY && ipli <= SE_PLUTO) || ipli == SE_EARTH)
-        plm = 1 / plmass[ipl_to_elem[ipl]];
-      else
-        plm = 0;
-      dt = NODE_CALC_INTV * 10 * x[2];
-      dzmin = 1e-15 * dt / NODE_CALC_INTV;
-      Gmsm = HELGRAVCONST * (1 + plm) /AUNIT/AUNIT/AUNIT*86400.0*86400.0;
-    }
-    if (iflag & SEFLG_SPEED) {
-      istart = 0;
-      iend = 2;
-    } else {
-      istart = iend = 0;
-      dt = 0;
-    }
-    for (i = istart, t = tjd_et - dt; i <= iend; i++, t += dt) {
-      if (istart == iend)
-        t = tjd_et;
-      if (swe_calc(t, ipli, iflJ2000, xpos[i], serr) == ERR)
-        return ERR;
-      /* the EMB is used instead of the earth */
-      if (ipli == SE_EARTH) {
-        if (swe_calc(t, SE_MOON, iflJ2000 & ~(SEFLG_BARYCTR|SEFLG_HELCTR), xposm, serr) == ERR)
-          return ERR;
-        for (j = 0; j <= 5; j++)
-          xpos[i][j] += xposm[j] / (EARTH_MOON_MRAT + 1.0);
-      }
-      swi_plan_for_osc_elem(iflg0, t, xpos[i]);
-    }
-    for (i = istart; i <= iend; i++) {
-      if (fabs(xpos[i][5]) < dzmin)
-        xpos[i][5] = dzmin;
-      fac = xpos[i][2] / xpos[i][5];
-      sgn = xpos[i][5] / fabs(xpos[i][5]);
-      for (j = 0; j <= 2; j++) {
-        xn[i][j] = (xpos[i][j] - fac * xpos[i][j+3]) * sgn;
-        xs[i][j] = -xn[i][j];
-      }
-    }
-    for (i = istart; i <= iend; i++) {
-      /* node */
-      rxy =  sqrt(xn[i][0] * xn[i][0] + xn[i][1] * xn[i][1]);
-      cosnode = xn[i][0] / rxy;	
-      sinnode = xn[i][1] / rxy;
-      /* inclination */
-      swi_cross_prod(xpos[i], xpos[i]+3, xnorm);
-      rxy =  xnorm[0] * xnorm[0] + xnorm[1] * xnorm[1];
-      c2 = (rxy + xnorm[2] * xnorm[2]);
-      rxyz = sqrt(c2);
-      rxy = sqrt(rxy);
-      sinincl = rxy / rxyz;
-      cosincl = sqrt(1 - sinincl * sinincl);
-      if (xnorm[2] < 0) cosincl = -cosincl; /* retrograde asteroid, e.g. 20461 Dioretsa */
-      /* argument of latitude */
-      cosu = xpos[i][0] * cosnode + xpos[i][1] * sinnode;
-      sinu = xpos[i][2] / sinincl;	
-      uu = atan2(sinu, cosu);	
-      /* semi-axis */
-      rxyz = sqrt(square_sum(xpos[i]));
-      v2 = square_sum((xpos[i]+3));
-      sema = 1 / (2 / rxyz - v2 / Gmsm);	
-      /* eccentricity */
-      pp = c2 / Gmsm;
-      ecce = sqrt(1 - pp / sema);	
-      /* eccentric anomaly */
-      cosE = 1 / ecce * (1 - rxyz / sema);	
-      sinE = 1 / ecce / sqrt(sema * Gmsm) * dot_prod(xpos[i], (xpos[i]+3));
-      /* true anomaly */
-      ny = 2 * atan(sqrt((1+ecce)/(1-ecce)) * sinE / (1 + cosE));
-      /* distance of perihelion from ascending node */
-      xq[i][0] = swi_mod2PI(uu - ny);
-      xq[i][1] = 0;			/* latitude */
-      xq[i][2] = sema * (1 - ecce);	/* distance of perihelion */
-      /* transformation to ecliptic coordinates */
-      swi_polcart(xq[i], xq[i]);
-      swi_coortrf2(xq[i], xq[i], -sinincl, cosincl);
-      swi_cartpol(xq[i], xq[i]);
-      /* adding node, we get perihelion in ecl. coord. */
-      xq[i][0] += atan2(sinnode, cosnode);
-      xa[i][0] = swi_mod2PI(xq[i][0] + PI);
-      xa[i][1] = -xq[i][1];
-      if (do_focal_point) {
-        xa[i][2] = sema * ecce * 2;	/* distance of aphelion */
-      } else {
-        xa[i][2] = sema * (1 + ecce);	/* distance of aphelion */
-      }
-      swi_polcart(xq[i], xq[i]);
-      swi_polcart(xa[i], xa[i]);
-      /* new distance of node from orbital ellipse:
-       * true anomaly of node: */
-      ny = swi_mod2PI(ny - uu);
-      ny2 = swi_mod2PI(ny + PI);
-      /* eccentric anomaly */
-      cosE = cos(2 * atan(tan(ny / 2) / sqrt((1+ecce) / (1-ecce))));
-      cosE2 = cos(2 * atan(tan(ny2 / 2) / sqrt((1+ecce) / (1-ecce))));
-      /* new distance */
-      rn = sema * (1 - ecce * cosE);
-      rn2 = sema * (1 - ecce * cosE2);
-      /* old node distance */
-      ro = sqrt(square_sum(xn[i]));
-      ro2 = sqrt(square_sum(xs[i]));
-      /* correct length of position vector */
-      for (j = 0; j <= 2; j++) {
-        xn[i][j] *= rn / ro;
-        xs[i][j] *= rn2 / ro2;
-      }
-    }
-    for (i = 0; i <= 2; i++) {
-      if (iflag & SEFLG_SPEED) {
-        xpe[i] = xq[1][i];
-        xpe[i+3] = (xq[2][i] - xq[0][i]) / dt / 2;
-        xap[i] = xa[1][i];
-        xap[i+3] = (xa[2][i] - xa[0][i]) / dt / 2;
-        xna[i] = xn[1][i];
-        xna[i+3] = (xn[2][i] - xn[0][i]) / dt / 2;
-        xnd[i] = xs[1][i];
-        xnd[i+3] = (xs[2][i] - xs[0][i]) / dt / 2;
-      } else {
-        xpe[i] = xq[0][i];
-        xpe[i+3] = 0;
-        xap[i] = xa[0][i];
-        xap[i+3] = 0;
-        xna[i] = xn[0][i];
-        xna[i+3] = 0;
-        xnd[i] = xs[0][i];
-        xnd[i+3] = 0;
-      }
-    }
-    is_true_nodaps = TRUE;
-  }
-  /* to set the variables required in the save area,
-   * i.e. ecliptic, nutation, barycentric sun, earth
-   * we compute the planet */
-  if (ipli == SE_MOON && (iflag & (SEFLG_HELCTR | SEFLG_BARYCTR))) {
-    swi_force_app_pos_etc();
-    if (swe_calc(tjd_et, SE_SUN, iflg0, x, serr) == ERR)
-      return ERR;
-  } else {
-    if (swe_calc(tjd_et, ipli, iflg0 | (iflag & SEFLG_TOPOCTR), x, serr) == ERR)
-      return ERR;
-  }
-  /***********************
-   * position of observer
-   ***********************/
-  if (iflag & SEFLG_TOPOCTR) {
-    /* geocentric position of observer */
-    if (swi_get_observer(tjd_et, iflag, FALSE, xobs, serr) != OK)
-      return ERR;
-    /*for (i = 0; i <= 5; i++)
-      xobs[i] = swed.topd.xobs[i];*/
-  } else {
-    for (i = 0; i <= 5; i++)
-      xobs[i] = 0;
-  }
-  if (iflag & (SEFLG_HELCTR | SEFLG_BARYCTR)) {
-    if ((iflag & SEFLG_HELCTR) && !(iflag & SEFLG_MOSEPH))
-      for (i = 0; i <= 5; i++)
-        xobs[i] = xsun[i];
-  } else if (ipl == SE_SUN && !(iflag & SEFLG_MOSEPH)) {
-    for (i = 0; i <= 5; i++)
-      xobs[i] = xsun[i];
-  } else {
-    /* barycentric position of observer */
-    for (i = 0; i <= 5; i++)
-      xobs[i] += xear[i];
-  }
-  /* ecliptic obliqity */
-  if (iflag & SEFLG_J2000)
-    oe = &swed.oec2000;
-  else
-    oe = &swed.oec;
-  /*************************************************
-   * conversions shared by mean and osculating points
-   *************************************************/
-  for (ij = 0, xp = xx; ij < 4; ij++, xp += 6) {
-    /* no nodes for earth */
-    if (ipli == SE_EARTH && ij <= 1) {
-      for (i = 0; i <= 5; i++)
-    	xp[i] = 0;
-      continue;
-    }
-    /*********************
-     * to equator 
-     *********************/
-    if (is_true_nodaps && !(iflag & SEFLG_NONUT)) {
-      swi_coortrf2(xp, xp, -swed.nut.snut, swed.nut.cnut);
-      if (iflag & SEFLG_SPEED)
-        swi_coortrf2(xp+3, xp+3, -swed.nut.snut, swed.nut.cnut);
-    }
-    swi_coortrf2(xp, xp, -oe->seps, oe->ceps);
-    swi_coortrf2(xp+3, xp+3, -oe->seps, oe->ceps);
-    if (is_true_nodaps) {
-      /****************************
-       * to mean ecliptic of date 
-       ****************************/
-      if (!(iflag & SEFLG_NONUT))
-	swi_nutate(xp, iflag, TRUE);
-    }
-    /*********************
-     * to J2000 
-     *********************/
-    swi_precess(xp, tjd_et, iflag, J_TO_J2000);
-    if (iflag & SEFLG_SPEED)
-      swi_precess_speed(xp, tjd_et, iflag, J_TO_J2000);
-//      fprintf(stderr, "%.17f, %.17f, %.17f, %.17f, %.17f, %.17f\n", xp[0], xp[1], xp[2], xp[3], xp[4], xp[5]);
-    /*********************
-     * to barycenter 
-     *********************/
-    if (ipli == SE_MOON) {
-      for (i = 0; i <= 5; i++)
-        xp[i] += xear[i];
-    } else {
-      if (!(iflag & SEFLG_MOSEPH) && !ellipse_is_bary)
-        for (j = 0; j <= 5; j++)
-          xp[j] += xsun[j];
-    }
-    /*********************
-     * to correct center 
-     *********************/
-    for (j = 0; j <= 5; j++)
-      xp[j] -= xobs[j];
-        /* geocentric perigee/apogee of sun */
-    if (ipl == SE_SUN && !(iflag & (SEFLG_HELCTR | SEFLG_BARYCTR)))
-      for (j = 0; j <= 5; j++)
-        xp[j] = -xp[j];
-    /*********************
-     * light deflection 
-     *********************/
-    dt = sqrt(square_sum(xp)) * AUNIT / CLIGHT / 86400.0;     
-    if (do_defl)
-      swi_deflect_light(xp, dt, iflag);
-    /*********************
-     * aberration 
-     *********************/
-    if (do_aberr) {
-      swi_aberr_light(xp, xobs, iflag);
-      /* 
-       * Apparent speed is also influenced by
-       * the difference of speed of the earth between t and t-dt. 
-       * Neglecting this would result in an error of several 0.1"
-       */
-      if (iflag & SEFLG_SPEED) {
-        /* get barycentric sun and earth for t-dt into save area */
-        if (swe_calc(tjd_et - dt, ipli, iflg0 | (iflag & SEFLG_TOPOCTR), x2, serr) == ERR)
-          return ERR;
-        if (iflag & SEFLG_TOPOCTR) {
-          /* geocentric position of observer */
-          /* if (swi_get_observer(tjd_et - dt, iflag, FALSE, xobs, serr) != OK)
-            return ERR;*/
-          for (i = 0; i <= 5; i++)
-            xobs2[i] = swed.topd.xobs[i];
-        } else {
-          for (i = 0; i <= 5; i++)
-            xobs2[i] = 0;
-        }
-        if (iflag & (SEFLG_HELCTR | SEFLG_BARYCTR)) {
-          if ((iflag & SEFLG_HELCTR) && !(iflag & SEFLG_MOSEPH))
-            for (i = 0; i <= 5; i++)
-              xobs2[i] = xsun[i];
-        } else if (ipl == SE_SUN && !(iflag & SEFLG_MOSEPH)) {
-          for (i = 0; i <= 5; i++)
-            xobs2[i] = xsun[i];
-        } else {
-          /* barycentric position of observer */
-          for (i = 0; i <= 5; i++)
-            xobs2[i] += xear[i];
-        }
-        for (i = 3; i <= 5; i++) 
-          xp[i] += xobs[i] - xobs2[i];
-        /* The above call of swe_calc() has destroyed the
-         * parts of the save area 
-         * (i.e. bary sun, earth nutation matrix!). 
-         * to restore it:
-         */
-        if (swe_calc(tjd_et, SE_SUN, iflg0 | (iflag & SEFLG_TOPOCTR), x2, serr) == ERR)
-          return ERR;
-      }
-    }
-    /*********************
-     * precession
-     *********************/
-    /* save J2000 coordinates; required for sidereal positions */
-    for (j = 0; j <= 5; j++)
-      x2000[j] = xp[j];
-    if (!(iflag & SEFLG_J2000)) {
-      swi_precess(xp, tjd_et, iflag, J2000_TO_J);
-      if (iflag & SEFLG_SPEED)
-        swi_precess_speed(xp, tjd_et, iflag, J2000_TO_J);
-    }
-    /*********************
-     * nutation           
-     *********************/
-    if (!(iflag & SEFLG_NONUT))
-      swi_nutate(xp, iflag, FALSE);
-    /* now we have equatorial cartesian coordinates; keep them */
-    for (j = 0; j <= 5; j++)
-      pldat.xreturn[18+j] = xp[j];
-    /************************************************
-     * transformation to ecliptic.                  *
-     * with sidereal calc. this will be overwritten *
-     * afterwards.                                  *
-     ************************************************/
-    swi_coortrf2(xp, xp, oe->seps, oe->ceps);
-    if (iflag & SEFLG_SPEED)
-      swi_coortrf2(xp+3, xp+3, oe->seps, oe->ceps);
-    if (!(iflag & SEFLG_NONUT)) {
-      swi_coortrf2(xp, xp, swed.nut.snut, swed.nut.cnut);
-      if (iflag & SEFLG_SPEED)
-        swi_coortrf2(xp+3, xp+3, swed.nut.snut, swed.nut.cnut);
-    }
-    /* now we have ecliptic cartesian coordinates */
-    for (j = 0; j <= 5; j++)
-      pldat.xreturn[6+j] = xp[j];
-    /************************************
-     * sidereal positions               *
-     ************************************/
-    if (iflag & SEFLG_SIDEREAL) {
-      /* project onto ecliptic t0 */
-      if (swed.sidd.sid_mode & SE_SIDBIT_ECL_T0) {
-        if (swi_trop_ra2sid_lon(x2000, pldat.xreturn+6, pldat.xreturn+18, iflag) != OK)
-          return ERR;
-      /* project onto solar system equator */
-      } else if (swed.sidd.sid_mode & SE_SIDBIT_SSY_PLANE) {
-        if (swi_trop_ra2sid_lon_sosy(x2000, pldat.xreturn+6, iflag) != OK)
-          return ERR;
-      } else {
-      /* traditional algorithm */
-        swi_cartpol_sp(pldat.xreturn+6, pldat.xreturn); 
-	if (swi_get_ayanamsa_ex(tjd_et, iflag, &daya, serr) == ERR)
-	  return ERR;
-        pldat.xreturn[0] -= daya * DEGTORAD;
-        swi_polcart_sp(pldat.xreturn, pldat.xreturn+6); 
-      }
-    } 
-    if ((iflag & SEFLG_XYZ) && (iflag & SEFLG_EQUATORIAL)) {
-      for (j = 0; j <= 5; j++)
-        xp[j] = pldat.xreturn[18+j];
-      continue;
-    }
-    if (iflag & SEFLG_XYZ) {
-      for (j = 0; j <= 5; j++)
-        xp[j] = pldat.xreturn[6+j];
-      continue;
-    }
-    /************************************************
-     * transformation to polar coordinates          *
-     ************************************************/
-    swi_cartpol_sp(pldat.xreturn+18, pldat.xreturn+12); 
-    swi_cartpol_sp(pldat.xreturn+6, pldat.xreturn); 
-    /********************** 
-     * radians to degrees *
-     **********************/
-    if (!(iflag & SEFLG_RADIANS)) {
-      for (j = 0; j < 2; j++) {
-	pldat.xreturn[j] *= RADTODEG;		/* ecliptic */
-	pldat.xreturn[j+3] *= RADTODEG;
-	pldat.xreturn[j+12] *= RADTODEG;	/* equator */
-	pldat.xreturn[j+15] *= RADTODEG;
-      }
-    }
-    if (iflag & SEFLG_EQUATORIAL) {
-      for (j = 0; j <= 5; j++)
-        xp[j] = pldat.xreturn[12+j];
-      continue;
-    } else {
-      for (j = 0; j <= 5; j++)
-        xp[j] = pldat.xreturn[j];
-      continue;
-    }
-  }
-  for (i = 0; i <= 5; i++) {
-    if (i > 2 && !(iflag & SEFLG_SPEED))
-      xna[i] = xnd[i] = xpe[i] = xap[i] = 0;
-    if (xnasc != NULL)
-      xnasc[i] = xna[i];
-    if (xndsc != NULL)
-      xndsc[i] = xnd[i];
-    if (xperi != NULL)
-      xperi[i] = xpe[i];
-    if (xaphe != NULL)
-      xaphe[i] = xap[i];
-  }
-  return OK;
+  return swe_ctx_nod_aps(&swed, tjd_et, ipl, iflag, method, xnasc, xndsc, xperi, xaphe, serr);
+}
+
+
+int32 CALL_CONV swe_ctx_nod_aps_ut(struct swe_data *swed, double tjd_ut, int32 ipl, int32 iflag, 
+                      int32  method,
+                      double *xnasc, double *xndsc, 
+                      double *xperi, double *xaphe, 
+                      char *serr) {
+  /*swi_set_tid_acc(tjd_ut, iflag, 0, serr);*/
+  return swe_ctx_nod_aps(swed, tjd_ut + swe_ctx_deltat_ex(swed, tjd_ut, iflag, serr),
+                      ipl, iflag, method, xnasc, xndsc, xperi, xaphe,
+                      serr);
 }
 
 int32 CALL_CONV swe_nod_aps_ut(double tjd_ut, int32 ipl, int32 iflag, 
                       int32  method,
                       double *xnasc, double *xndsc, 
                       double *xperi, double *xaphe, 
-                      char *serr) {
-  /*swi_set_tid_acc(tjd_ut, iflag, 0, serr);*/
-  return swe_nod_aps(tjd_ut + swe_deltat_ex(tjd_ut, iflag, serr),
-                      ipl, iflag, method, xnasc, xndsc, xperi, xaphe,
-                      serr);
+                      char *serr)
+{
+  return swe_ctx_nod_aps_ut(&swed, tjd_ut, ipl, iflag, method, xnasc, xndsc, xperi, xaphe, serr);
 }
 
-#ifdef TEST_ORBEL_AA
-/* Corrections to Gmsm to make orbital elements agree with AA 2011-2013
- * using DE406, or AA 2016 using DE431. Example:
- * https://books.google.ch/books?id=Mc_VuQN_gVsC&pg=PR5&dq=%22astronomical+almanac%22+%22osculating+%22+planets&hl=en&sa=X&ved=0ahUKEwib1-rR_rjLAhUEWSwKHZRQAjYQ6AEIOzAG#v=onepage&q=%22astronomical%20almanac%22%20%22osculating%20%22%20planets&f=false
- * swetest -bj2455600.5 -p8 -orbel -hel -ejplde406.eph -j2000
- * This is only a test feature. Orbital elements in agreement with AA should
- * be calculated using iflag | SEFLG_ORBEL_AA.
- */
-static const double Gmsm_factor_AA[] = {
-1,		/* Mercury */
-0.9999999,	/* Venus */
-0.9999941,	/* EMB */
-0.9999941,	/* Mars */
-0.9999941,	/* Jupiter */
-0.9990404,      /* Saturn */
-0.9987549, 	/* Uranus */
-0.998711, 	/* Neptune */
-0.99866025, 	/* Pluto */
-};
-#endif
-static int32 get_gmsm(double tjd_et, int32 ipl, int32 iflag, double r, double *gmsm, char *serr)
+
+static int32 get_gmsm(struct swe_data *swed, double tjd_et, int32 ipl, int32 iflag, double r, double *gmsm, char *serr)
 {
   int j;
   double Gmsm = 0, plm = 0, x[6];
@@ -5705,21 +5961,17 @@ static int32 get_gmsm(double tjd_et, int32 ipl, int32 iflag, double r, double *g
 	plm = 1.0 / plmass[ipl_to_elem[ipl]];
       }
       Gmsm = HELGRAVCONST * (1 + plm) /AUNIT/AUNIT/AUNIT*86400.0*86400.0;
-#ifdef TEST_ORBEL_AA
-      if (!(iflag & SEFLG_ORBEL_AA))
-	Gmsm /= Gmsm_factor_AA[ipl_to_elem[ipl]];
-#endif
     // asteroid or fictitious object
     } else {
       plm = 0;
       if (iflag & SEFLG_ORBEL_AA) {
 	for (j = SE_MERCURY; j <= SE_PLUTO; j++) {
-	  if (swe_calc(tjd_et, j, iflJ2000p, x, serr) == ERR)
+	  if (swe_ctx_calc(swed, tjd_et, j, iflJ2000p, x, serr) == ERR)
 	    return ERR;
 	  if (r > x[2])
 	    plm += 1.0 / plmass[ipl_to_elem[j]];
 	}
-	if (swe_calc(tjd_et, SE_EARTH, iflJ2000p, x, serr) == ERR)
+	if (swe_ctx_calc(swed, tjd_et, SE_EARTH, iflJ2000p, x, serr) == ERR)
 	  return ERR;
 	if (r > x[2])
 	  plm += 1.0 / plmass[ipl_to_elem[SE_EARTH]];
@@ -5738,7 +5990,7 @@ static int32 get_gmsm(double tjd_et, int32 ipl, int32 iflag, double r, double *g
  * tjd_et	Julian day number, in TT (ET)
  * ipl		object number
  * iflag	can contain 
- *              - ephemeris flag: SEFLG_JPLEPH, SEFLG_SWIEPH, SEFLG_MOSEPH
+ *              - ephemeris flag: SEFLG_JPLEPH, SEFLG_SWIEPH
  * 		- center: 
  * 		  Sun:            SEFLG_HELCTR (assumed as default) or
  * 		  SS Barycentre:  SEFLG_BARYCTR (rel. to solar system barycentre)
@@ -5770,7 +6022,7 @@ static int32 get_gmsm(double tjd_et, int32 ipl, int32 iflag, double r, double *g
  * dret[15]     perihelion distance
  * dret[16]     aphelion distance
 */
-int32 CALL_CONV swe_get_orbital_elements(
+int32 CALL_CONV swe_ctx_get_orbital_elements(struct swe_data *swed, 
   double tjd_et, 
   int32 ipl, int32 iflag, 
   double *dret,
@@ -5782,7 +6034,7 @@ int32 CALL_CONV swe_get_orbital_elements(
   int32 iflJ2000 = (iflag & SEFLG_EPHMASK)|SEFLG_J2000|SEFLG_XYZ|SEFLG_TRUEPOS|SEFLG_NONUT|SEFLG_SPEED;
   int32 iflJ2000p = (iflag & SEFLG_EPHMASK)|SEFLG_J2000|SEFLG_TRUEPOS|SEFLG_NONUT|SEFLG_SPEED;
   double Gmsm;
-  int32 iflg0 = 0;
+  // int32 iflg0 = 0;
   double fac, sgn, rxy, rxyz, c2, cosnode, sinnode;
   double incl, node, parg, peri, mlon;
   double csid, ctro, csyn, dmot, pa;
@@ -5795,10 +6047,9 @@ int32 CALL_CONV swe_get_orbital_elements(
       sprintf(serr, "error in swe_get_orbital_elements(): object %d not valid\n", ipl);
     return ERR;
   }
-  if (ipl != SE_MOON)
-    iflg0 |= SEFLG_HELCTR;
+  // if (ipl != SE_MOON) iflg0 |= SEFLG_HELCTR;
   /* first, we need a heliocentric distance of the planet */
-  if (swe_calc(tjd_et, ipl, iflJ2000p, x, serr) == ERR)
+  if (swe_ctx_calc(swed, tjd_et, ipl, iflJ2000p, x, serr) == ERR)
     return ERR;
   r =  x[2];
   if (ipl != SE_MOON) {
@@ -5808,13 +6059,13 @@ int32 CALL_CONV swe_get_orbital_elements(
       iflJ2000 |= SEFLG_HELCTR;
     }
   }
-  if (get_gmsm(tjd_et, ipl, iflag, r, &Gmsm, serr))
+  if (get_gmsm(swed, tjd_et, ipl, iflag, r, &Gmsm, serr))
     return ERR;
-  if (swe_calc(tjd_et, ipl, iflJ2000, xpos, serr) == ERR)
+  if (swe_ctx_calc(swed, tjd_et, ipl, iflJ2000, xpos, serr) == ERR)
     return ERR;
   /* the EMB is used instead of the earth */
   if (ipl == SE_EARTH) {
-    if (swe_calc(tjd_et, SE_MOON, iflJ2000 & ~(SEFLG_BARYCTR|SEFLG_HELCTR), xposm, serr) == ERR)
+    if (swe_ctx_calc(swed, tjd_et, SE_MOON, iflJ2000 & ~(SEFLG_BARYCTR|SEFLG_HELCTR), xposm, serr) == ERR)
       return ERR;
     for (j = 0; j <= 5; j++)
       xpos[j] += xposm[j] / (EARTH_MOON_MRAT + 1.0);
@@ -5961,6 +6212,16 @@ int32 CALL_CONV swe_get_orbital_elements(
   return OK;
 }
 
+int32 CALL_CONV swe_get_orbital_elements(
+  double tjd_et, 
+  int32 ipl, int32 iflag, 
+  double *dret,
+  char *serr)
+{
+  return swe_ctx_get_orbital_elements(&swed, tjd_et, ipl, iflag, dret, serr);
+}
+
+
 static void osc_get_orbit_constants(double *dp, double *pqr)
 {
   double sema = dp[0];
@@ -6016,7 +6277,7 @@ static double get_dist_from_2_vectors(double *x1, double *x2)
 
 static void osc_iterate_max_dist(double ean, double *pqr, double *xa, double *xb, double *deanopt, double *drmax, AS_BOOL high_prec)
 {
-  int i;
+  int i, n;	// n: limit of the steps (since 3.02), endless if the distance stays equal
   double r, rmax, eansv = 0, dstep, dstep_min = 1;
   if (high_prec)
     dstep_min = 0.000001;
@@ -6028,7 +6289,8 @@ static void osc_iterate_max_dist(double ean, double *pqr, double *xa, double *xb
   while (dstep >= dstep_min) {
     //printf("r=%.17f, dstep=%f\n", r, dstep);
     for (i = 0; i < 2; i++) {
-      while(r >= rmax) {
+      n = 0;
+      while(r >= rmax && n++ < 10000) {
 	eansv = ean;
 	if (i == 0) 
 	  ean += dstep;
@@ -6052,7 +6314,7 @@ static void osc_iterate_max_dist(double ean, double *pqr, double *xa, double *xb
 
 static void osc_iterate_min_dist(double ean, double *pqr, double *xa, double *xb, double *deanopt, double *drmin, AS_BOOL high_prec)
 {
-  int i;
+  int i, n;	// n: limit of the steps (since 3.02), endless if the distance stays equal
   double r, rmin, eansv = 0, dstep, dstep_min = 1;
   if (high_prec)
     dstep_min = 0.000001;
@@ -6064,7 +6326,8 @@ static void osc_iterate_min_dist(double ean, double *pqr, double *xa, double *xb
   while (dstep >= dstep_min) {
     //printf("r=%.17f, dstep=%f\n", r, dstep);
     for (i = 0; i < 2; i++) {
-      while(r <= rmin) {
+      n = 0;
+      while(r <= rmin && n++ < 10000) {
 	eansv = ean;
 	if (i == 0) 
 	  ean += dstep;
@@ -6089,7 +6352,7 @@ static void osc_iterate_min_dist(double ean, double *pqr, double *xa, double *xb
 /* function calculates maximum distance, minimum distance and true distance between
  * the Sun and the Earth-Moon barycentre. Maximum and minimum distance are derived
  * from Kepler elements. */
-static int32 orbit_max_min_true_distance_helio(double tjd_et, int ipl, int32 iflag, double *dmax, double *dmin, double *dtrue, char *serr)
+static int32 orbit_max_min_true_distance_helio(struct swe_data *swed, double tjd_et, int ipl, int32 iflag, double *dmax, double *dmin, double *dtrue, char *serr)
 {
   double xinner[3], pqri[20];
   double eani;
@@ -6101,7 +6364,7 @@ static int32 orbit_max_min_true_distance_helio(double tjd_et, int ipl, int32 ifl
     ipli = SE_EARTH;
   }
   /* Kepler elements */
-  if ((retval = swe_get_orbital_elements(tjd_et, ipli, iflagi, de, serr)) == ERR)
+  if ((retval = swe_ctx_get_orbital_elements(swed, tjd_et, ipli, iflagi, de, serr)) == ERR)
     return ERR;
   *dmax = de[16];
   *dmin = de[15];
@@ -6112,9 +6375,6 @@ static int32 orbit_max_min_true_distance_helio(double tjd_et, int ipl, int32 ifl
   osc_get_ecl_pos(eani, pqri, xinner);
   /* its distance */
   *dtrue = sqrt(xinner[0] * xinner[0] + xinner[1] * xinner[1] + xinner[2] * xinner[2]);
-#ifdef DEBUG_REL_DIST
-  printf("rtrue=%.17f (%.17f, %.17f\n", *dtrue, *dmin, *dmax);
-#endif
   return retval;
 }
 
@@ -6158,7 +6418,7 @@ static int32 orbit_max_min_true_distance_helio(double tjd_et, int ipl, int32 ifl
  * dtrue	true distance (pointer to double)
  * serr	        error string
  */
-int32 CALL_CONV swe_orbit_max_min_true_distance(double tjd_et, int32 ipl, int32 iflag, double *dmax, double *dmin, double *dtrue, char *serr)
+int32 CALL_CONV swe_ctx_orbit_max_min_true_distance(struct swe_data *swed, double tjd_et, int32 ipl, int32 iflag, double *dmax, double *dmin, double *dtrue, char *serr)
 {
   int i, j, k, retval;
   int32 iflagi = (iflag & (SEFLG_EPHMASK | SEFLG_HELCTR | SEFLG_BARYCTR));
@@ -6173,12 +6433,12 @@ int32 CALL_CONV swe_orbit_max_min_true_distance(double tjd_et, int32 ipl, int32 
   double nitermax = 300;
   /* separate handling for the Sun, Moon and heliocentric calculation */
   if (ipl == SE_SUN || ipl == SE_MOON || (iflagi & (SEFLG_HELCTR | SEFLG_BARYCTR))) {
-    retval = orbit_max_min_true_distance_helio(tjd_et, ipl, iflagi, dmax, dmin, dtrue, serr);
+    retval = orbit_max_min_true_distance_helio(swed, tjd_et, ipl, iflagi, dmax, dmin, dtrue, serr);
     return retval;
   }
-  if ((retval = swe_get_orbital_elements(tjd_et, ipl, iflagi, dp, serr)) == ERR)
+  if ((retval = swe_ctx_get_orbital_elements(swed, tjd_et, ipl, iflagi, dp, serr)) == ERR)
     return ERR;
-  if ((retval = swe_get_orbital_elements(tjd_et, SE_EARTH, iflagi, de, serr)) == ERR)
+  if ((retval = swe_ctx_get_orbital_elements(swed, tjd_et, SE_EARTH, iflagi, de, serr)) == ERR)
     return ERR;
   if (de[0] > dp[0]) {
     douter = de;
@@ -6277,10 +6537,16 @@ int32 CALL_CONV swe_orbit_max_min_true_distance(double tjd_et, int32 ipl, int32 
   return retval;
 }
 
+int32 CALL_CONV swe_orbit_max_min_true_distance(double tjd_et, int32 ipl, int32 iflag, double *dmax, double *dmin, double *dtrue, char *serr)
+{
+  return swe_ctx_orbit_max_min_true_distance(&swed, tjd_et, ipl, iflag, dmax, dmin, dtrue, serr);
+}
+
+
 /* function finds the gauquelin sector position of a planet or fixed star
  * 
  * if starname != NULL then a star is computed.
- * iflag: use the flags SE_SWIEPH, SE_JPLEPH, SE_MOSEPH, SEFLG_TOPOCTR.
+ * iflag: use the flags SE_SWIEPH, SE_JPLEPH, SEFLG_TOPOCTR.
  *
  * imeth defines method:
  *    imeth = 0    use Placidus house position
@@ -6297,7 +6563,7 @@ int32 CALL_CONV swe_orbit_max_min_true_distance(double tjd_et, int32 ipl, int32 
  * serr is pointer to error string, may be NULL
  *
  */
-int32 CALL_CONV swe_gauquelin_sector(
+static int32 gauquelin_sector_body(struct swe_data *swed, 
   double t_ut,  /* input time (UT) */
   int32 ipl,    /* planet number, if planet, or moon;
                  * ipl is ignored if the following parameter (starname) is set*/
@@ -6338,22 +6604,22 @@ int32 CALL_CONV swe_gauquelin_sector(
    * geometrically from ecl. longitude and latitude 
    */
   if (imeth == 0 || imeth == 1) {
-    t_et = t_ut + swe_deltat_ex(t_ut, iflag, serr);
-    eps = swi_epsiln(t_et, iflag) * RADTODEG;
-    swi_nutation(t_et, iflag, nutlo);
+    t_et = t_ut + swe_ctx_deltat_ex(swed, t_ut, iflag, serr);
+    eps = swi_epsiln(swed, t_et, iflag) * RADTODEG;
+    swi_nutation(swed, t_et, iflag, nutlo);
     nutlo[0] *= RADTODEG;
     nutlo[1] *= RADTODEG;
-    armc = swe_degnorm(swe_sidtime0(t_ut, eps + nutlo[1], nutlo[0]) * 15 + geopos[0]);
+    armc = swe_degnorm(swe_ctx_sidtime0(swed, t_ut, eps + nutlo[1], nutlo[0]) * 15 + geopos[0]);
     if (do_fixstar) {
-      if (swe_fixstar(starname, t_et, iflag, x0, serr) == ERR)
+      if (swe_ctx_fixstar(swed, starname, t_et, iflag, x0, serr) == ERR)
 	return ERR;
     } else {
-      if (swe_calc(t_et, ipl, iflag, x0, serr) == ERR)
+      if (swe_ctx_calc(swed, t_et, ipl, iflag, x0, serr) == ERR)
 	return ERR;
     }
     if (imeth == 1) 
       x0[1] = 0;
-    *dgsect = swe_house_pos(armc, geopos[1], eps + nutlo[1], 'G', x0, NULL);
+    *dgsect = swe_ctx_house_pos(swed, armc, geopos[1], eps + nutlo[1], 'G', x0, NULL);
     return OK;
   }
   /* 
@@ -6364,7 +6630,7 @@ int32 CALL_CONV swe_gauquelin_sector(
   if (imeth == 2 || imeth == 3)
     risemeth |= SE_BIT_DISC_CENTER;
   /* find the next rising time of the planet or star */
-  retval = swe_rise_trans(t_ut, ipl, starname, epheflag, SE_CALC_RISE|risemeth, geopos, atpress, attemp, &(tret[0]), serr);
+  retval = swe_ctx_rise_trans(swed, t_ut, ipl, starname, epheflag, SE_CALC_RISE|risemeth, geopos, atpress, attemp, &(tret[0]), serr);
   if (retval == ERR) {
     return ERR; 
   } else if (retval == -2) {
@@ -6383,7 +6649,7 @@ int32 CALL_CONV swe_gauquelin_sector(
     rise_found = FALSE;    
   }
   /* find the next setting time of the planet or star */
-  retval = swe_rise_trans(t_ut, ipl, starname, epheflag, SE_CALC_SET|risemeth, geopos, atpress, attemp, &(tret[1]), serr);
+  retval = swe_ctx_rise_trans(swed, t_ut, ipl, starname, epheflag, SE_CALC_SET|risemeth, geopos, atpress, attemp, &(tret[1]), serr);
   if (retval == ERR) {
     return ERR; 
   } else if (retval == -2) {
@@ -6395,7 +6661,7 @@ int32 CALL_CONV swe_gauquelin_sector(
     t = t_ut - 1.2;
     if (set_found) t = tret[1] - 1.2;
     set_found = TRUE;
-    retval = swe_rise_trans(t, ipl, starname, epheflag, SE_CALC_SET|risemeth, geopos, atpress, attemp, &(tret[1]), serr);
+    retval = swe_ctx_rise_trans(swed, t, ipl, starname, epheflag, SE_CALC_SET|risemeth, geopos, atpress, attemp, &(tret[1]), serr);
     if (retval == ERR) {
       return ERR; 
     } else if (retval == -2) {
@@ -6407,7 +6673,7 @@ int32 CALL_CONV swe_gauquelin_sector(
     t = t_ut - 1.2;
     if (rise_found) t = tret[0] - 1.2;
     rise_found = TRUE;
-    retval = swe_rise_trans(t, ipl, starname, epheflag, SE_CALC_RISE|risemeth, geopos, atpress, attemp, &(tret[0]), serr);
+    retval = swe_ctx_rise_trans(swed, t, ipl, starname, epheflag, SE_CALC_RISE|risemeth, geopos, atpress, attemp, &(tret[0]), serr);
     if (retval == ERR) {
       return ERR; 
     } else if (retval == -2) {
@@ -6428,3 +6694,36 @@ int32 CALL_CONV swe_gauquelin_sector(
     return ERR;
   }
 }
+
+/* keeps the geographic position of the caller (since 3.01.00), see
+ * swi_topo_save() */
+int32 CALL_CONV swe_ctx_gauquelin_sector(struct swe_data *swed, double t_ut, int32 ipl, char *starname, int32 iflag, int32 imeth, double *geopos, double atpress, double attemp, double *dgsect, char *serr)
+{
+  struct topo_save ts;
+  int32 retc;
+  swi_topo_save(swed, &ts);
+  retc = gauquelin_sector_body(swed, t_ut, ipl, starname, iflag, imeth, geopos, atpress, attemp, dgsect, serr);
+  swi_topo_restore(swed, &ts);
+  return retc;
+}
+
+int32 CALL_CONV swe_gauquelin_sector(
+  double t_ut,  /* input time (UT) */
+  int32 ipl,    /* planet number, if planet, or moon;
+                 * ipl is ignored if the following parameter (starname) is set*/
+  char *starname, /* star name, if star; otherwise NULL or empty */
+  int32 iflag,  /* flag for ephemeris and SEFLG_TOPOCTR */
+  int32 imeth,  /* method: 0 = with lat., 1 = without lat., 
+		 *         2 = from rise/set, 3 = from rise/set with refraction */
+  double *geopos, /* array of three doubles containing
+		   * geograph. long., lat., height of observer */
+  double atpress, /* atmospheric pressure, only useful with imeth=3; 
+		   * if 0, default = 1013.25 mbar is used */
+  double attemp,  /* atmospheric temperature in degrees Celsius, 
+                   *only useful with imeth=3 */
+  double *dgsect, /* return address for gauquelin sector position */
+  char *serr)
+{
+  return swe_ctx_gauquelin_sector(&swed, t_ut, ipl, starname, iflag, imeth, geopos, atpress, attemp, dgsect, serr);
+}
+

@@ -5,7 +5,7 @@
   swe_julday()
 
 ************************************************************/
-/* Copyright (C) 1997 - 2021 Astrodienst AG, Switzerland.  All rights reserved.
+/* Copyright (C) 1997 - 2026 Astrodienst AG, Switzerland.  All rights reserved.
 
   License conditions
   ------------------
@@ -81,11 +81,9 @@
   Return: OK or ERR (for illegal date)
 *********************************************************/
 
-# include "swephexp.h"
-# include "sweph.h"
-
-static TLS AS_BOOL init_leapseconds_done = FALSE;
-
+#include "swephexp.h"
+#include "sweph.h"
+#include "swephlib.h"
 
 int CALL_CONV swe_date_conversion(int y,
 		     int m,
@@ -217,7 +215,7 @@ void CALL_CONV swe_revjul (double jd, int gregflag,
   *jut = (jd - floor (jd + 0.5) + 0.5) * 24.0;
 }
 
-/* transform local time to UTC or UTC to local time
+/* transform local civil time to UTC or UTC to local civil time
  *
  * input 
  *   iyear ... dsec     date and time
@@ -228,8 +226,8 @@ void CALL_CONV swe_revjul (double jd, int gregflag,
  * For time zones east of Greenwich, d_timezone is positive.
  * For time zones west of Greenwich, d_timezone is negative.
  * 
- * For conversion from local time to utc, use +d_timezone.
- * For conversion from utc to local time, use -d_timezone.
+ * For conversion from local civil time to utc, use +d_timezone.
+ * For conversion from utc to local civil time, use -d_timezone.
  */
 void CALL_CONV swe_utc_time_zone(
         int32 iyear, int32 imonth, int32 iday,
@@ -273,7 +271,7 @@ void CALL_CONV swe_utc_time_zone(
 /* Leap seconds were inserted at the end of the following days:*/
 #define NLEAP_SECONDS 27 // ignoring end mark '0'
 #define NLEAP_SECONDS_SPACE 100
-static TLS int leap_seconds[NLEAP_SECONDS_SPACE] = {
+static const int leap_seconds[NLEAP_SECONDS_SPACE] = {
 19720630,
 19721231,
 19731231,
@@ -306,53 +304,6 @@ static TLS int leap_seconds[NLEAP_SECONDS_SPACE] = {
 #define J1972 2441317.5
 #define NLEAP_INIT 10
 
-/* Read additional leap second dates from external file, if given.
- */
-static int init_leapsec(void)
-{
-  FILE *fp;
-  int ndat, ndat_last;
-  int tabsiz = 0;
-  int i;
-  char s[AS_MAXCH];
-  char *sp;
-  if (!init_leapseconds_done) {
-    init_leapseconds_done = TRUE;
-    tabsiz = NLEAP_SECONDS;
-    ndat_last = leap_seconds[NLEAP_SECONDS - 1];
-    /* no error message if file is missing */
-    if ((fp = swi_fopen(-1, "seleapsec.txt", swed.ephepath, NULL)) == NULL)
-      return NLEAP_SECONDS; 
-    while(fgets(s, AS_MAXCH, fp) != NULL) {
-      sp = s;
-      while (*sp == ' ' || *sp == '\t') sp++;
-        sp++;
-      if (*sp == '#' || *sp == '\n')
-        continue;
-      ndat = atoi(s);
-      if (ndat <= ndat_last)
-        continue;
-      /* table space is limited. no error msg, if exceeded */
-      if (tabsiz >= NLEAP_SECONDS_SPACE)
-        return tabsiz;
-      leap_seconds[tabsiz] = ndat;
-      tabsiz++;
-    }
-    if (tabsiz > NLEAP_SECONDS) leap_seconds[tabsiz] = 0; /* end mark */
-    fclose(fp);
-    return tabsiz;
-  }
-  /* find table size */
-  tabsiz = 0;
-  for (i = 0; i < NLEAP_SECONDS_SPACE; i++) {
-    if (leap_seconds[i] == 0) 
-      break;
-    else
-      tabsiz++;
-  }
-  return tabsiz;
-}
-
 /*
  * Input:  Clock time UTC, year, month, day, hour, minute, second (decimal).
  *         gregflag  Calendar flag
@@ -367,16 +318,16 @@ static int init_leapsec(void)
  *   Note: UTC was introduced in 1961. From 1961 - 1971, the length of the
  *   UTC second was regularly changed, so that UTC remained very close to UT1.
  * - From 1972 on, input time is treated as UTC.
- * - If delta_t - nleap - 32.184 > 1, the input time is treated as UT1.
- *   Note: Like this we avoid errors greater than 1 second in case that
- *   the leap seconds table (or the Swiss Ephemeris version) is not updated
- *   for a long time.
+ * - After the last leap second of the table, UTC = TAI - 37 s: the table is
+ *   taken as complete, no more leap seconds are expected (decided
+ *   27-nov-2026; until then swe_jdet_to_utc() switched to UT1 there).
 */
-int32 CALL_CONV swe_utc_to_jd(int32 iyear, int32 imonth, int32 iday, int32 ihour, int32 imin, double dsec, int32 gregflag, double *dret, char *serr)
+int32 CALL_CONV swe_ctx_utc_to_jd(struct swe_data *swed, int32 iyear, int32 imonth, int32 iday, int32 ihour, int32 imin, double dsec, int32 gregflag, double *dret, char *serr)
 {
   double tjd_ut1, tjd_et, tjd_et_1972, dhour, d;
   int iyear2, imonth2, iday2;
   int i, j, ndat, nleap, tabsiz_nleap;
+  char ss[40];
   /* 
    * error handling: invalid iyear etc. 
    */
@@ -392,7 +343,7 @@ int32 CALL_CONV swe_utc_to_jd(int32 iyear, int32 imonth, int32 iday, int32 ihour
    || dsec < 0 || dsec >= 61
    || (dsec >= 60 && (imin < 59 || ihour < 23 || tjd_ut1 < J1972))) {
     if (serr != NULL)
-      sprintf(serr, "invalid time: %d:%d:%.2f", ihour, imin, dsec);
+      sprintf(serr, "invalid time: %d:%d:%s", ihour, imin, swi_fmt_double(dsec, 2, ss));
     return ERR;
   }
   dhour = (double) ihour + ((double) imin) / 60.0 + dsec / 3600.0;
@@ -401,7 +352,7 @@ int32 CALL_CONV swe_utc_to_jd(int32 iyear, int32 imonth, int32 iday, int32 ihour
    */
   if (tjd_ut1 < J1972) {
     dret[1] = swe_julday(iyear, imonth, iday, dhour, gregflag);
-    dret[0] = dret[1] + swe_deltat_ex(dret[1], -1, NULL);
+    dret[0] = dret[1] + swe_ctx_deltat_ex(swed, dret[1], -1, NULL);
     return OK;
   }
   /* 
@@ -414,25 +365,13 @@ int32 CALL_CONV swe_utc_to_jd(int32 iyear, int32 imonth, int32 iday, int32 ihour
   /* 
    * number of leap seconds since 1972: 
    */
-  tabsiz_nleap = init_leapsec();
+  tabsiz_nleap = NLEAP_SECONDS;
   nleap = NLEAP_INIT; /* initial difference between UTC and TAI in 1972 */
   ndat = iyear * 10000 + imonth * 100 + iday;
   for (i = 0; i < tabsiz_nleap; i++) {
     if (ndat <= leap_seconds[i])
       break;
     nleap++;
-  }
-  /*
-   * For input dates > today:
-   * If leap seconds table is not up to date, we'd better interpret the
-   * input time as UT1, not as UTC. How do we find out? 
-   * Check, if delta_t - nleap - 32.184 > 0.9
-   */
-  d = swe_deltat_ex(tjd_ut1, -1, NULL) * 86400.0;
-  if (d - (double) nleap - 32.184 >= 1.0) {
-    dret[1] = tjd_ut1 + dhour / 24.0;
-    dret[0] = dret[1] + swe_deltat_ex(dret[1], -1, NULL);
-    return OK;
   }
   /* 
    * if input second is 60: is it a valid leap second ? 
@@ -461,13 +400,19 @@ int32 CALL_CONV swe_utc_to_jd(int32 iyear, int32 imonth, int32 iday, int32 ihour
   /* ET (TT) */
   tjd_et_1972 = J1972 + (32.184 + NLEAP_INIT) / 86400.0;
   tjd_et = tjd_et_1972 + d + ((double) (nleap - NLEAP_INIT)) / 86400.0;
-  d = swe_deltat_ex(tjd_et, -1, NULL);
-  tjd_ut1 = tjd_et - swe_deltat_ex(tjd_et - d, -1, NULL);
-  tjd_ut1 = tjd_et - swe_deltat_ex(tjd_ut1, -1, NULL);
+  d = swe_ctx_deltat_ex(swed, tjd_et, -1, NULL);
+  tjd_ut1 = tjd_et - swe_ctx_deltat_ex(swed, tjd_et - d, -1, NULL);
+  tjd_ut1 = tjd_et - swe_ctx_deltat_ex(swed, tjd_ut1, -1, NULL);
   dret[0] = tjd_et;
   dret[1] = tjd_ut1;
   return OK;
 }
+
+int32 CALL_CONV swe_utc_to_jd(int32 iyear, int32 imonth, int32 iday, int32 ihour, int32 imin, double dsec, int32 gregflag, double *dret, char *serr)
+{
+  return swe_ctx_utc_to_jd(&swed, iyear, imonth, iday, ihour, imin, dsec, gregflag, dret, serr);
+}
+
 
 /*
  * Input:  tjd_et   Julian day number, terrestrial time (ephemeris time).
@@ -478,12 +423,11 @@ int32 CALL_CONV swe_utc_to_jd(int32 iyear, int32 imonth, int32 iday, int32 ihour
  *   Note: UTC was introduced in 1961. From 1961 - 1971, the length of the
  *   UTC second was regularly changed, so that UTC remained very close to UT1.
  * - From 1972 on, output is UTC.
- * - If delta_t - nleap - 32.184 > 1, the output is UT1.
- *   Note: Like this we avoid errors greater than 1 second in case that
- *   the leap seconds table (or the Swiss Ephemeris version) has not been
- *   updated for a long time.
+ * - After the last leap second of the table, UTC = TAI - 37 s, as in
+ *   swe_utc_to_jd() (until 27-nov-2026 the output was UT1 there if
+ *   delta_t - nleap - 32.184 >= 1 s, and the round trip failed).
  */
-void CALL_CONV swe_jdet_to_utc(double tjd_et, int32 gregflag, int32 *iyear, int32 *imonth, int32 *iday, int32 *ihour, int32 *imin, double *dsec) 
+void CALL_CONV swe_ctx_jdet_to_utc(struct swe_data *swed, double tjd_et, int32 gregflag, int32 *iyear, int32 *imonth, int32 *iday, int32 *ihour, int32 *imin, double *dsec) 
 {
   int i;
   int second_60 = 0;
@@ -493,9 +437,9 @@ void CALL_CONV swe_jdet_to_utc(double tjd_et, int32 gregflag, int32 *iyear, int3
    * if tjd_et is before 1 jan 1972 UTC, return UT1
    */
   tjd_et_1972 = J1972 + (32.184 + NLEAP_INIT) / 86400.0; 
-  d = swe_deltat_ex(tjd_et, -1, NULL);
-  tjd_ut = tjd_et - swe_deltat_ex(tjd_et - d, -1, NULL);
-  tjd_ut = tjd_et - swe_deltat_ex(tjd_ut, -1, NULL);
+  d = swe_ctx_deltat_ex(swed, tjd_et, -1, NULL);
+  tjd_ut = tjd_et - swe_ctx_deltat_ex(swed, tjd_et - d, -1, NULL);
+  tjd_ut = tjd_et - swe_ctx_deltat_ex(swed, tjd_ut, -1, NULL);
   if (tjd_et < tjd_et_1972) {
     swe_revjul(tjd_ut, gregflag, iyear, imonth, iday, &d);
     *ihour = (int32) d;
@@ -509,7 +453,7 @@ void CALL_CONV swe_jdet_to_utc(double tjd_et, int32 gregflag, int32 *iyear, int3
    * minimum number of leap seconds since 1972; we may be missing one leap
    * second
    */
-  tabsiz_nleap = init_leapsec();
+  tabsiz_nleap = NLEAP_SECONDS;
   swe_revjul(tjd_ut-1, SE_GREG_CAL, &iyear2, &imonth2, &iday2, &d);
   ndat = iyear2 * 10000 + imonth2 * 100 + iday2;
   nleap = 0; 
@@ -526,7 +470,7 @@ void CALL_CONV swe_jdet_to_utc(double tjd_et, int32 gregflag, int32 *iyear, int3
     iday2 = i % 100;
     tjd = swe_julday(iyear2, imonth2, iday2, 0, SE_GREG_CAL);
     swe_revjul(tjd+1, SE_GREG_CAL, &iyear2, &imonth2, &iday2, &d);
-    swe_utc_to_jd(iyear2,imonth2,iday2, 0, 0, 0, SE_GREG_CAL, dret, NULL);
+    swe_ctx_utc_to_jd(swed, iyear2,imonth2,iday2, 0, 0, 0, SE_GREG_CAL, dret, NULL);
     d = tjd_et - dret[0];
     if (d >= 0) {
       nleap++;
@@ -544,27 +488,17 @@ void CALL_CONV swe_jdet_to_utc(double tjd_et, int32 gregflag, int32 *iyear, int3
   d *= 60;
   *imin = (int32) d;
   *dsec = (d - (double) *imin) * 60.0 + second_60;
-  /*
-   * For input dates > today:
-   * If leap seconds table is not up to date, we'd better interpret the
-   * input time as UT1, not as UTC. How do we find out? 
-   * Check, if delta_t - nleap - 32.184 > 0.9
-   */
-  d = swe_deltat_ex(tjd_et, -1, NULL);
-  d = swe_deltat_ex(tjd_et - d, -1, NULL);
-  if (d * 86400.0 - (double) (nleap + NLEAP_INIT) - 32.184 >= 1.0) {
-    swe_revjul(tjd_et - d, SE_GREG_CAL, iyear, imonth, iday, &d);
-    *ihour = (int32) d;
-    d -= (double) *ihour;
-    d *= 60;
-    *imin = (int32) d;
-    *dsec = (d - (double) *imin) * 60.0;
-  }
   if (gregflag == SE_JUL_CAL) {
     tjd = swe_julday(*iyear, *imonth, *iday, 0, SE_GREG_CAL);
     swe_revjul(tjd, gregflag, iyear, imonth, iday, &d);
   }
 }
+
+void CALL_CONV swe_jdet_to_utc(double tjd_et, int32 gregflag, int32 *iyear, int32 *imonth, int32 *iday, int32 *ihour, int32 *imin, double *dsec)
+{
+  swe_ctx_jdet_to_utc(&swed, tjd_et, gregflag, iyear, imonth, iday, ihour, imin, dsec);
+}
+
 
 /*
  * Input:  tjd_ut   Julian day number, universal time (UT1).
@@ -575,14 +509,97 @@ void CALL_CONV swe_jdet_to_utc(double tjd_et, int32 gregflag, int32 *iyear, int3
  *   Note: UTC was introduced in 1961. From 1961 - 1971, the length of the
  *   UTC second was regularly changed, so that UTC remained very close to UT1.
  * - From 1972 on, output is UTC.
- * - If delta_t - nleap - 32.184 > 1, the output is UT1.
- *   Note: Like this we avoid errors greater than 1 second in case that
- *   the leap seconds table (or the Swiss Ephemeris version) has not been
- *   updated for a long time.
+ * - After the last leap second of the table, UTC = TAI - 37 s, as in
+ *   swe_utc_to_jd() and swe_jdet_to_utc().
  */
-void CALL_CONV swe_jdut1_to_utc(double tjd_ut, int32 gregflag, int32 *iyear, int32 *imonth, int32 *iday, int32 *ihour, int32 *imin, double *dsec) 
+void CALL_CONV swe_ctx_jdut1_to_utc(struct swe_data *swed, double tjd_ut, int32 gregflag, int32 *iyear, int32 *imonth, int32 *iday, int32 *ihour, int32 *imin, double *dsec) 
 {
-  double tjd_et = tjd_ut + swe_deltat_ex(tjd_ut, -1, NULL);
-  swe_jdet_to_utc(tjd_et, gregflag, iyear, imonth, iday, ihour, imin, dsec);
+  double tjd_et = tjd_ut + swe_ctx_deltat_ex(swed, tjd_ut, -1, NULL);
+  swe_ctx_jdet_to_utc(swed, tjd_et, gregflag, iyear, imonth, iday, ihour, imin, dsec);
+}
+
+void CALL_CONV swe_jdut1_to_utc(double tjd_ut, int32 gregflag, int32 *iyear, int32 *imonth, int32 *iday, int32 *ihour, int32 *imin, double *dsec)
+{
+  swe_ctx_jdut1_to_utc(&swed, tjd_ut, gregflag, iyear, imonth, iday, ihour, imin, dsec);
+}
+
+
+
+/* equation of time, local mean and local apparent time (until 3.01 in
+ * sweph.c) */
+
+/* Equation of Time
+ *
+ * The function returns the difference between 
+ * local apparent and local mean time in days.
+ * E = LAT - LMT
+ * Input variable tjd is UT.
+ */
+int32 CALL_CONV swe_ctx_time_equ(struct swe_data *swed, double tjd_ut, double *E, char *serr)
+{
+  int32 retval;
+  double t, dt, x[6];
+  double sidt = swe_ctx_sidtime(swed, tjd_ut);
+  int32 iflag = SEFLG_EQUATORIAL;
+  iflag = swi_plaus_iflag(swed, iflag, -1, tjd_ut, serr);
+  if (swi_init_swed_if_start(swed) == 1 && serr != NULL) {
+    strcpy(serr, "Please call swe_set_ephe_path() or swe_set_jplfile() before calling swe_time_equ(), swe_lmt_to_lat() or swe_lat_to_lmt()");
+  }
+  if (swed->jpl_file_is_open)
+    iflag |= SEFLG_JPLEPH;
+  t = tjd_ut + 0.5;
+  dt = t - floor(t);
+  sidt -= dt * 24;
+  sidt *= 15;
+  if ((retval = swe_ctx_calc_ut(swed, tjd_ut, SE_SUN, iflag, x, serr)) == ERR) {
+    *E = 0;
+    return ERR;
+  }
+  dt = swe_degnorm(sidt - x[0] - 180);
+  if (dt > 180)
+    dt -= 360;
+  dt *= 4;
+  *E = dt / 1440.0;
+  return OK;
+}
+
+int32 CALL_CONV swe_time_equ(double tjd_ut, double *E, char *serr)
+{
+  return swe_ctx_time_equ(&swed, tjd_ut, E, serr);
+}
+
+
+int32 CALL_CONV swe_ctx_lmt_to_lat(struct swe_data *swed, double tjd_lmt, double geolon, double *tjd_lat, char *serr)
+{
+  int32 retval;
+  double E, tjd_lmt0;
+  tjd_lmt0 = tjd_lmt - geolon / 360.0;
+  retval = swe_ctx_time_equ(swed, tjd_lmt0, &E, serr);
+  *tjd_lat = tjd_lmt + E;
+  return retval;
+}
+
+int32 CALL_CONV swe_lmt_to_lat(double tjd_lmt, double geolon, double *tjd_lat, char *serr)
+{
+  return swe_ctx_lmt_to_lat(&swed, tjd_lmt, geolon, tjd_lat, serr);
+}
+
+
+int32 CALL_CONV swe_ctx_lat_to_lmt(struct swe_data *swed, double tjd_lat, double geolon, double *tjd_lmt, char *serr)
+{
+  int32 retval;
+  double E, tjd_lmt0;
+  tjd_lmt0 = tjd_lat - geolon / 360.0;
+  retval = swe_ctx_time_equ(swed, tjd_lmt0, &E, serr);
+  /* iteration */
+  retval = swe_ctx_time_equ(swed, tjd_lmt0 - E, &E, serr);
+  retval = swe_ctx_time_equ(swed, tjd_lmt0 - E, &E, serr);
+  *tjd_lmt = tjd_lat - E;
+  return retval;
+}
+
+int32 CALL_CONV swe_lat_to_lmt(double tjd_lat, double geolon, double *tjd_lmt, char *serr)
+{
+  return swe_ctx_lat_to_lmt(&swed, tjd_lat, geolon, tjd_lmt, serr);
 }
 

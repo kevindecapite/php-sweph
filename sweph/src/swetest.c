@@ -5,7 +5,7 @@
 
 **************************************************************/
 
-/* Copyright (C) 1997 - 2021 Astrodienst AG, Switzerland.  All rights reserved.
+/* Copyright (C) 1997 - 2026 Astrodienst AG, Switzerland.  All rights reserved.
 
   License conditions
   ------------------
@@ -259,9 +259,8 @@ static char *infocmd3 = "\
      ephemeris specifications:\n\
         -edirPATH change the directory of the ephemeris files \n\
         -eswe   swiss ephemeris\n\
-        -ejpl   jpl ephemeris (DE431), or with ephemeris file name\n\
-                -ejplde200.eph \n\
-        -emos   moshier ephemeris\n\
+        -ejpl   jpl ephemeris (DE441), or with ephemeris file name\n\
+                -ejplde200.eph, -ejplde431.eph \n\
         -true             true positions\n\
         -noaberr          no aberration\n\
         -nodefl           no gravitational light deflection\n\
@@ -282,11 +281,18 @@ static char *infocmd4 = "\
                           and nutation 1980 (s. swephlib.h)\n\
         -testaa95\n\
         -testaa97\n\
+\n\
+     special purpose options:\n\
         -roundsec         round to seconds\n\
         -roundmin         round to minutes\n\
 	-ep		  use extra precision in output for some data\n\
 	-dms              use dms instead of fractions, at some places\n\
 	-lim		  print ephemeris file range\n\
+	-astposDDD	  list named asteroids within orb of 0.5° of position DDD\n\
+	-astposDDD,orb	  list named asteroids within orb of position DDD\n\
+			  DDD must be decimal between 0.00° and 359.99999°\n\
+			  orb must be decimal between 0.01° and 1.0°\n\
+			  \n\
      observer position:\n\
         -hel    compute heliocentric positions\n\
         -bary   compute barycentric positions (bar. earth instead of node) \n\
@@ -641,14 +647,15 @@ static char *infoexamp = "\n\
 #include "swephexp.h" 	/* this includes  "sweodef.h" */
 #include "swephlib.h"
 #include "sweph.h"
+#include <math.h>
 
 /*
  * programmers warning: It looks much worse than it is!
  * Originally swetest.c was a small and simple test program to test
  * the main functions of the Swiss Ephemeris and to demonstrate
  * its precision.
- * It compiles on Unix, on MSDOS and as a non-GUI utility on 16-bit
- * and 32-bit windows.
+ * It compiles on Unix, on Windows and as a non-GUI utility 
+ * on 32-bit windows.
  * This portability has forced us into some clumsy constructs, which
  * end to hide the actual simplicity of the use of Swiss Ephemeris.
  * For example, the mechanism implemented here in swetest.c to find
@@ -658,29 +665,16 @@ static char *infoexamp = "\n\
  * intelligence for ephemeris files already installed on a system.
  */
 
-#if MSDOS
+#ifdef _WIN32
 #  include <direct.h>
-#  include <dos.h>
-#  ifdef _MSC_VER
-#    include <sys\types.h>
-#  endif
-#ifdef __MINGW32__
-#  include <sys/stat.h>
-#else
-#  include <sys\stat.h>
-#endif
 #  include <float.h>
-#else
-# ifdef MACOS
-#  include <console.h>
-# else
-#  include <sys/stat.h>
-# endif
 #endif
+#include <sys/types.h>
+#include <sys/stat.h>
 
 #define J2000           2451545.0  /* 2000 January 1.5 */
 #define square_sum(x)   (x[0]*x[0]+x[1]*x[1]+x[2]*x[2])
-#define SEFLG_EPHMASK   (SEFLG_JPLEPH|SEFLG_SWIEPH|SEFLG_MOSEPH)
+#define SEFLG_EPHMASK   (SEFLG_JPLEPH|SEFLG_SWIEPH)
 
 #define BIT_ROUND_SEC   1
 #define BIT_ROUND_MIN   2
@@ -717,18 +711,22 @@ static char *zod_nam[] = {"ar", "ta", "ge", "cn", "le", "vi",
 
 static char star[AS_MAXCH] = "algol", star2[AS_MAXCH];
 static char sastno[AS_MAXCH] = "433";
+static char spmoon[AS_MAXCH] = "9501";	// Jupiter Moon Io
 static char shyp[AS_MAXCH] = "1";
 static char *dms(double x, int32 iflag);
+static const char *aya_name(int32 sid_mode);
 static int make_ephemeris_path(char *argv0, char *ephepath);
 static int letter_to_ipl(int letter);
 static int print_line(int mode, AS_BOOL is_first, int sid_mode);
+static int print_asteroids(double tjd, double dref, double orb);
 static int do_special_event(double tjd, int32 ipl, char *star, int32 special_event, int32 special_mode, double *geopos, double *datm, double *dobs, char *serr) ;
 static int32 orbital_elements(double tjd_et, int32 ipl, int32 iflag, char *serr);
 static char *hms_from_tjd(double x);
 static void do_printf(char *info);
+static char *jd_and_date(double tjd, char *s);
 static char *hms(double x, int32 iflag);
 static void remove_whitespace(char *s);
-#if MSDOS
+#ifdef _WIN32
 static int cut_str_any(char *s, char *cutlist, char *cpos[], int nmax);
 #endif
 static int32 call_swe_fixstar(char *star, double te, int32 iflag, double *x, char *serr);
@@ -738,7 +736,7 @@ static char *our_strcpy(char *to, char *from);
 /* globals shared between main() and print_line() */
 static char *fmt = "PLBRS";
 static char *gap = " ";
-static double t, te, tut, jut = 0;
+static double t, te, tut, jut = 0, tstep = 1;
 static int jmon, jday, jyear;
 static int ipl = SE_SUN, ipldiff = SE_SUN, nhouses = 12;
 static int iplctr = SE_SUN;
@@ -746,8 +744,14 @@ static char spnam[AS_MAXCH], spnam2[AS_MAXCH], serr[AS_MAXCH];
 static char serr_save[AS_MAXCH], serr_warn[AS_MAXCH];
 static int gregflag = SE_GREG_CAL;
 static AS_BOOL gregflag_auto = TRUE;
+#ifdef USE_DLL
+/* ephemeris path given to swe_set_ephe_path(), for swe_get_named_ast_list();
+ * the DLL does not export swed.ephepath */
+static char ephepath_dll[AS_MAXCH] = SE_EPHE_PATH;
+#endif
 static int diff_mode = 0;
 static AS_BOOL use_dms = FALSE;
+static AS_BOOL has_n = FALSE;
 static AS_BOOL universal_time = FALSE;
 static AS_BOOL universal_time_utc = FALSE;
 static int32 round_flag = 0;
@@ -801,16 +805,43 @@ static AS_BOOL show_file_limit = FALSE;
 #define SP_MERIDIAN_TRANSIT	5
 #define SP_HELIACAL	6
 
-# define SP_MODE_HOW       2       /* an option for Lunar */
-# define SP_MODE_LOCAL     8       /* an option for Solar */
-# define SP_MODE_HOCAL     4096
+#define SP_MODE_HOW       2       /* an option for Lunar */
+#define SP_MODE_LOCAL     8       /* an option for Solar */
+#define SP_MODE_HOCAL     4096
 
-# define ECL_LUN_PENUMBRAL       1       /* eclipse types for hocal list */
-# define ECL_LUN_PARTIAL        2
-# define ECL_LUN_TOTAL          3
-# define ECL_SOL_PARTIAL        4
-# define ECL_SOL_ANNULAR        5
-# define ECL_SOL_TOTAL          6
+#define ECL_LUN_PENUMBRAL       1       /* eclipse types for hocal list */
+#define ECL_LUN_PARTIAL        2
+#define ECL_LUN_TOTAL          3
+#define ECL_SOL_PARTIAL        4
+#define ECL_SOL_ANNULAR        5
+#define ECL_SOL_TOTAL          6
+
+/* "JD 1940207.5 = 01.01.0600j" for -lim: Julian day and date as -fT
+ * prints it, with Julian or Gregorian calendar for each date (before or
+ * from 15.10.1582), time only if not 0h; s needs at least 60 bytes
+ * (added 2026-11-19) */
+static char *jd_and_date(double tjd, char *s)
+{
+  int iyear, imon, iday;
+  int32 ih, im, isec, isgn;
+  int gflag = SE_GREG_CAL;
+  double hour, dsecfr;
+  if (fabs(tjd * 10 - floor(tjd * 10 + 0.5)) < 1e-6)
+    sprintf(s, "JD %.1f = ", tjd);
+  else
+    sprintf(s, "JD %.6f = ", tjd);
+  if (tjd < 2299160.5)
+    gflag = SE_JUL_CAL;
+  swe_revjul(tjd, gflag, &iyear, &imon, &iday, &hour);
+  sprintf(s + strlen(s), "%02d.%02d.%04d", iday, imon, iyear);
+  if (gflag == SE_JUL_CAL)
+    strcat(s, "j");
+  if (hour != 0) {
+    swe_split_deg(hour, SE_SPLIT_DEG_ROUND_SEC, &ih, &im, &isec, &dsecfr, &isgn);
+    sprintf(s + strlen(s), " %d:%02d:%02d TT", ih, im, isec);
+  }
+  return s;
+}
 
 int main(int argc, char *argv[])
 {
@@ -819,12 +850,14 @@ int main(int argc, char *argv[])
   char *sp, *sp2;
   char *spno;
   char *plsel = PLSEL_D;
-#if HPUNIX
+#ifndef _WIN32
   char hostname[80];
 #endif
   int i, j, n, iflag_f = -1, iflgt;
   int line_count, line_limit = 36525; // days in a century
   double daya;
+  double orb = 0.5;
+  double astpos = -1;
   double top_long = 0.0;	/* Greenwich UK */
   double top_lat = 51.5;
   double top_elev = 0;
@@ -847,16 +880,13 @@ int main(int argc, char *argv[])
   double aya_t0 = 0, aya_val0 = 0;
   AS_BOOL no_speed = FALSE;
   int32 sid_mode = SE_SIDM_FAGAN_BRADLEY;
-  double t2, tstep = 1, thour = 0;
+  double t2, thour = 0;
   double delt;
   double tid_acc = 0;
   datm[0] = 1013.25; datm[1] = 15; datm[2] = 40; datm[3] = 0;
   dobs[0] = 0; dobs[1] = 0;
   dobs[2] = 0; dobs[3] = 0; dobs[4] = 0; dobs[5] = 0;
   serr[0] = serr_save[0] = serr_warn[0] = sdate_save[0] = '\0';
-# ifdef MACOS
-  argc = ccommand(&argv); /* display the arguments window */    
-# endif
   *stimein = '\0';
   strcpy(ephepath, "");
   strcpy(fname, SE_FNAME_DFT);
@@ -945,8 +975,6 @@ int main(int argc, char *argv[])
       }
     } else if (strcmp(argv[i], "-eswe") == 0) {
       whicheph = SEFLG_SWIEPH;
-    } else if (strcmp(argv[i], "-emos") == 0) {
-      whicheph = SEFLG_MOSEPH;
     } else if (strncmp(argv[i], "-helflag", 8) == 0) {
       helflag = atoi(argv[i]+8);
       if (helflag >= SE_HELFLAG_AV)
@@ -1107,6 +1135,14 @@ int main(int argc, char *argv[])
       sp = argv[i] + 4;
       if (*sp == '[') sp++;
       sscanf(sp, "%lf,%lf,%lf,%lf,%lf,%lf", &(dobs[0]), &(dobs[1]), &(dobs[2]), &(dobs[3]), &(dobs[4]), &(dobs[5]));
+    } else if (strncmp(argv[i], "-astpos", 7) == 0) {
+      double x1, x2;
+      sp = argv[i] + 7;
+      j = sscanf(sp, "%lf,%lf", &x1, &x2);
+      if (j > 0 && x1 >= 0 && x1 < 360)
+        astpos = x1;
+      if (j > 1 && x2 >= 0 && x2 <=1 )
+        orb = x2;
     } else if (strcmp(argv[i], "-orbel") == 0) {
       do_orbital_elements = TRUE;
     } else if (strcmp(argv[i], "-bwd") == 0) {
@@ -1135,8 +1171,8 @@ int main(int argc, char *argv[])
       sastno[AS_MAXCH-1] = '\0';
     } else if (strncmp(argv[i], "-xv", 3) == 0) {
       /* number of planetary moon */
-      strncpy(sastno, argv[i] + 3, AS_MAXCH - 1);
-      sastno[AS_MAXCH-1] = '\0';
+      strncpy(spmoon, argv[i] + 3, AS_MAXCH - 1);
+      spmoon[AS_MAXCH-1] = '\0';
     } else if (strncmp(argv[i], "-xf", 3) == 0) {
       /* name or number of fixed star */
       strncpy(star, argv[i] + 3, AS_MAXCH - 1);
@@ -1153,6 +1189,7 @@ int main(int argc, char *argv[])
       inut = TRUE;
     } else if (strncmp(argv[i], "-n", 2) == 0) {
       nstep = atoi(argv[i]+2);
+      has_n = TRUE;
       if (nstep == 0)
 	nstep = 20;
     } else if (strncmp(argv[i], "-i", 2) == 0) {
@@ -1275,12 +1312,14 @@ int main(int argc, char *argv[])
     //t += 0.0000000001;
     thour = t;
   }
-#if HPUNIX
+  // if (! with_header && ! has_n)
+  //  with_header = TRUE;
+#ifndef _WIN32
   gethostname (hostname, 80);
-  if (strstr(hostname, "as10") != NULL) 
-    line_limit = 1000;
+  if (strstr(hostname, "as80") != NULL) 
+    line_limit = 2 * 36525;
 #endif
-#if MSDOS
+#ifdef _WIN32
   SetConsoleOutputCP(65001);	// set console to utf-8,
   				// works only from Windows Vista upwards, not on XP.
 #endif
@@ -1294,13 +1333,12 @@ int main(int argc, char *argv[])
   if (strpbrk(fmt, "SsQ") != NULL && !(iflag & SEFLG_SPEED3) && !no_speed) 
     iflag |= SEFLG_SPEED;
   if (*ephepath == '\0') {
-    if (make_ephemeris_path(argv[0], ephepath) == ERR) {
-      iflag = (iflag & ~SEFLG_EPHMASK) | SEFLG_MOSEPH;
-      whicheph = SEFLG_MOSEPH;
-    }
+    make_ephemeris_path(argv[0], ephepath); // always OK
   }
-  if (whicheph != SEFLG_MOSEPH) 
-    swe_set_ephe_path(ephepath);
+  swe_set_ephe_path(ephepath);
+#ifdef USE_DLL
+  strcpy(ephepath_dll, ephepath);
+#endif
   if (whicheph & SEFLG_JPLEPH)
     swe_set_jpl_file(fname);
   /* the following is only a test feature */
@@ -1308,10 +1346,8 @@ int main(int argc, char *argv[])
     swe_set_astro_models(astro_models, iflag); /* secret test feature for dieter */
     swe_get_astro_models(astro_models, smod, iflag);
   }
-#if 1
   if (inut) /* Astrodienst internal feature */
     swe_set_interpolate_nut(TRUE);
-#endif
   if ((iflag & SEFLG_SIDEREAL) || do_ayanamsa) {
     if (sid_mode & SE_SIDM_USER) 
       swe_set_sid_mode(sid_mode, aya_t0, aya_val0);
@@ -1354,10 +1390,6 @@ int main(int argc, char *argv[])
     } else if (strcmp(sdate, "-eswe") == 0) {
       iflag &= ~SEFLG_EPHMASK;
       iflag |= SEFLG_SWIEPH;
-      *sdate = '\0';
-    } else if (strcmp(sdate, "-emos") == 0) {
-      iflag &= ~SEFLG_EPHMASK;
-      iflag |= SEFLG_MOSEPH;
       *sdate = '\0';
     } else if (strncmp(sdate, "-xs",3) == 0) {
       /* number of asteroid */
@@ -1435,6 +1467,7 @@ int main(int argc, char *argv[])
       } else {
 	tjd = swe_julday(jyear,jmon,jday,jut,gregflag);        
 	tjd += thour / 24.0;
+	jut = thour;
       }
     }
     if (special_event > 0) {
@@ -1494,7 +1527,7 @@ int main(int argc, char *argv[])
         else
           printf(" jul.");
 	jd_to_time_string(jut, stimeout);
-	printf(stimeout);
+	printf("%s", stimeout);
         if (universal_time) {
 	  if (time_flag & BIT_TIME_LMT)
 	    printf(" LMT");
@@ -1539,7 +1572,7 @@ int main(int argc, char *argv[])
 	    printf("   error in swe_get_ayanamsa_ex(): %s\n", serr);
 	    exit(1);
 	  }
-	  printf("   ayanamsa = %s (%s)", dms(daya, round_flag), swe_get_ayanamsa_name(sid_mode));
+	  printf("   ayanamsa = %s (%s)", dms(daya, round_flag), aya_name(sid_mode));
 	}
 	// "geo. long 8.000000, lat 47.000000, alt 0.000000"
 	if (have_geopos) {
@@ -1576,6 +1609,11 @@ int main(int argc, char *argv[])
       }
       if (with_header && !with_header_always)
         with_header = FALSE;
+      if (astpos >= 0) {
+	print_asteroids(te, astpos, orb);
+	swe_close();
+	return OK;
+      }
       if (do_ayanamsa) {
 	if (swe_get_ayanamsa_ex(te, iflag, &daya, serr) == ERR) {
 	  printf("   error in swe_get_ayanamsa_ex(): %s\n", serr);
@@ -1615,7 +1653,7 @@ int main(int argc, char *argv[])
         else if (*psp == 's') // asteroid
           ipl = atoi(sastno) + 10000;
         else if (*psp == 'v') // planetary moon
-          ipl = atoi(sastno);
+          ipl = atoi(spmoon);
         else if (*psp == 'z') // fictitious object
           ipl = atoi(shyp) + SE_FICT_OFFSET_1;
         if (iflag & SEFLG_HELCTR) {
@@ -1645,25 +1683,42 @@ int main(int argc, char *argv[])
           strcpy(se_pname, star);
         } else if (do_planeto_centric) {
 	  iflgret = swe_calc_pctr(te, ipl, iplctr, iflag, x, serr);
-	  swe_get_planet_name(ipl, se_pname);
+	  /* the name is printed only with format P or Q, in horizontal lists and
+	   * in difference modes; for an asteroid file with a provisional
+	   * designation, swe_get_planet_name() searches seasnam.txt */
+	  if (strpbrk(fmt, "PQ") != NULL || list_hor || diff_mode != 0)
+	    swe_get_planet_name(ipl, se_pname);
+	  else
+	    *se_pname = '\0';
         } else {
           iflgret = swe_calc(te, ipl, iflag, x, serr);
 	  /* phase, magnitude, etc. */
 	  if (iflgret != ERR && strpbrk(fmt, "+-*/=") != NULL)
 	    iflgret = swe_pheno(te, ipl, iflag, attr, serr);
-	  swe_get_planet_name(ipl, se_pname);
-	  if (show_file_limit && ipl > SE_AST_OFFSET) {
+	  /* the name is printed only with format P or Q, in horizontal lists and
+	   * in difference modes; for an asteroid file with a provisional
+	   * designation, swe_get_planet_name() searches seasnam.txt */
+	  if (strpbrk(fmt, "PQ") != NULL || list_hor || diff_mode != 0)
+	    swe_get_planet_name(ipl, se_pname);
+	  else
+	    *se_pname = '\0';
+	  if (show_file_limit) { //  && ipl > SE_AST_OFFSET) {
 	    const char *fnam;
-	    char sbeg[40], send[40];
+	    char sbeg[80], send[80];
 	    double tfstart, tfend;
             int denum;
-	    fnam = swe_get_current_file_data(3, &tfstart, &tfend, &denum);
+	    int ifno = 3;
+	    if (ipl == SE_SUN || (ipl >= SE_MERCURY && ipl < SE_CHIRON)) {
+	      ifno = 0;
+	    } else if (ipl == SE_MOON) {
+	      ifno = 1;
+	    } else if (ipl <= SE_VESTA) {
+	      ifno = 2;
+	    }
+	    fnam = swe_get_current_file_data(ifno, &tfstart, &tfend, &denum);
 	    if (fnam != NULL) {
-	      swe_revjul(tfstart, gregflag, &jyear, &jmon, &jday, &jut);
-	      sprintf(sbeg, "%d.%02d.%04d", jday, jmon, jyear);
-	      swe_revjul(tfend, gregflag, &jyear, &jmon, &jday, &jut);
-	      sprintf(send, "%d.%02d.%04d", jday, jmon, jyear);
-	      printf("range %s: %.1lf = %s to %.1lf = %s de=%d\n", fnam, tfstart, sbeg, tfend, send, denum);
+	      /* dates as with -fT, calendar for each date (2026-11-19) */
+	      printf("range %s: %s to %s de=%d\n", fnam, jd_and_date(tfstart, sbeg), jd_and_date(tfend, send), denum);
 	      show_file_limit = FALSE;
 	    }
 	  }
@@ -1707,8 +1762,10 @@ int main(int argc, char *argv[])
           if (strcmp(serr, serr_save) != 0 
             && (ipl == SE_SUN || ipl == SE_MOON || ipl <= SE_PLUTO
                 || ipl == SE_MEAN_NODE || ipl == SE_TRUE_NODE
+                || ipl == SE_INTP_APOG || ipl == SE_INTP_PERG
                 || ipl == SE_CERES || ipl == SE_PALLAS || ipl == SE_JUNO || ipl == SE_VESTA 
                 || ipl == SE_CHIRON || ipl == SE_PHOLUS || ipl == SE_CUPIDO 
+		|| (ipl > SE_FICT_OFFSET_1 && ipl <= SE_FICT_MAX)
 		|| ipl >= SE_PLMOON_OFFSET
                 || ipl >= SE_AST_OFFSET || ipl == SE_FIXSTAR
 		|| *psp == 'y')) {
@@ -1747,7 +1804,7 @@ int main(int argc, char *argv[])
 	  }
         }
         /* equator position */
-        if (strpbrk(fmt, "aADdQmz") != NULL) {
+        if (strpbrk(fmt, "aADdQmzx") != NULL) {
           iflag2 = iflag | SEFLG_EQUATORIAL;
           if (ipl == SE_FIXSTAR) {
             iflgret = call_swe_fixstar(star, te, iflag2, xequ, serr);
@@ -1818,10 +1875,13 @@ int main(int argc, char *argv[])
         /* ecliptic cartesian position */
         if (strpbrk(fmt, "XU") != NULL) {
           iflag2 = iflag | SEFLG_XYZ;
-          if (ipl == SE_FIXSTAR)
+          if (ipl == SE_FIXSTAR) {
             iflgret = call_swe_fixstar(star, te, iflag2, xcart, serr);
-          else
+	  } else if (do_planeto_centric) {
+	    iflgret = swe_calc_pctr(te, ipl, iplctr, iflag2, xcart, serr);
+          } else {
             iflgret = swe_calc(te, ipl, iflag2, xcart, serr);
+	  }
           if (diff_mode) {
             iflgret = swe_calc(te, ipldiff, iflag2, x2, serr);
 	    if (diff_mode == DIFF_DIFF || diff_mode == DIFF_GEOHEL) {
@@ -1837,10 +1897,13 @@ int main(int argc, char *argv[])
         /* equator cartesian position */
         if (strpbrk(fmt, "xu") != NULL) {
           iflag2 = iflag | SEFLG_XYZ | SEFLG_EQUATORIAL;
-          if (ipl == SE_FIXSTAR)
+          if (ipl == SE_FIXSTAR) {
             iflgret = call_swe_fixstar(star, te, iflag2, xcartq, serr);
-          else
+	  } else if (do_planeto_centric) {
+	    iflgret = swe_calc_pctr(te, ipl, iplctr, iflag2, xcartq, serr);
+          } else {
             iflgret = swe_calc(te, ipl, iflag2, xcartq, serr);
+	  }
           if (diff_mode) {
             iflgret = swe_calc(te, ipldiff, iflag2, x2, serr);
 	    if (diff_mode == DIFF_DIFF || diff_mode == DIFF_GEOHEL) {
@@ -2000,7 +2063,7 @@ int main(int argc, char *argv[])
   /* close open files and free allocated space */
   end_main:
   if (do_set_astro_models) {
-    printf(smod);
+    printf("%s", smod);
   }
   swe_close();
   return  OK;
@@ -2142,7 +2205,7 @@ static int print_line(int mode, AS_BOOL is_first, int sid_mode)
 	  }
 	} else if (is_ayana) {
 	  // printf("Ayanamsha       ");
-	  printf("Ayanamsha %s ", swe_get_ayanamsa_name(sid_mode));
+	  printf("Ayanamsha %s ", aya_name(sid_mode));
 	} else if (diff_mode == DIFF_DIFF || diff_mode == DIFF_GEOHEL) {
 	  printf("%.3s-%.3s", spnam, spnam2);
 	} else if (diff_mode == DIFF_MIDP) {
@@ -2171,12 +2234,17 @@ static int print_line(int mode, AS_BOOL is_first, int sid_mode)
 	printf("%02d.%02d.%04d", jday, jmon, jyear);
 	if (gregflag == SE_JUL_CAL) printf("j");
 	if (jut != 0 || step_in_minutes || step_in_seconds ) {
-	  int h, m, s;
-	  s = (int) (jut * 3600 + 0.5);
-	  h = (int) (s / 3600.0);
-	  m = (int) ((s % 3600) / 60.0);
-	  s %= 60;
-	  printf(" %d:%02d:%02d", h, m, s);
+	  int h, m, s, isgn;
+	  double dsecfr;
+	  int roundflag = SE_SPLIT_DEG_ROUND_SEC;
+	  if ((tstep < 1 && tstep > -1) && step_in_seconds) {
+	    roundflag = 0;
+	    swe_split_deg(jut, roundflag, &h, &m, &s, &dsecfr, &isgn);
+	    printf(" %d:%02d:%02.2lf", h, m, s + dsecfr);
+	  } else {
+	    swe_split_deg(jut, roundflag, &h, &m, &s, &dsecfr, &isgn);
+	    printf(" %d:%02d:%02d", h, m, s);
+	  }
 	  if (universal_time)
 	    printf(" UT");
 	  else
@@ -2191,7 +2259,7 @@ static int print_line(int mode, AS_BOOL is_first, int sid_mode)
 	printf("%02d%02d%02d", jyear % 100, jmon, jday);
 	break;
     case 'L':
-        if (is_label) { printf(slon); break; }
+        if (is_label) { printf("%s", slon); break; }
 	if (psp != NULL && (*psp == 'q' || *psp == 'y')) { /* delta t or time equation */
 	  printf("%# 11.7f", x[0]);
 	  printf("s");
@@ -2200,11 +2268,15 @@ static int print_line(int mode, AS_BOOL is_first, int sid_mode)
 	fputs(dms(x[0], round_flag),stdout);
 	break;
     case 'l':
-        if (is_label) { printf(slon); break; }
+        if (is_label) { printf("%s", slon); break; }
+        if (round_flag & BIT_ROUND_MIN) {
+	  printf("%# 6.2f", x[0]);
+	} else {
 	if (output_extra_prec)
 	  printf("%# 11.11f", x[0]);
 	else
 	  printf("%# 11.7f", x[0]);
+	}
 	break;
     case 'G':
         if (is_label) { printf("housPos"); break; }
@@ -2219,7 +2291,7 @@ static int print_line(int mode, AS_BOOL is_first, int sid_mode)
 	printf("%# 11.7f", hposj);
 	break;
     case 'Z':
-        if (is_label) { printf(slon); break; }
+        if (is_label) { printf("%s", slon); break; }
 	fputs(dms(x[0], round_flag|BIT_ZODIAC),stdout);
 	break;
     case 'S':
@@ -2278,7 +2350,7 @@ static int print_line(int mode, AS_BOOL is_first, int sid_mode)
 	      case 'r':   /* speed! */
 		if (is_label) { printf("AU/day"); break; }
 		if (output_extra_prec)
-		  printf("%# 16.14f", x[5]);
+		  printf("%# 18.16f", x[5]);
 		else
 		  printf("%# 14.9f", x[5]);
 		break;
@@ -2406,7 +2478,7 @@ static int print_line(int mode, AS_BOOL is_first, int sid_mode)
     case 'R':
 	if (is_label) { printf("distAU   "); break; }
 	if (output_extra_prec)
-	  printf("%# 16.14f", x[2]);
+	  printf("%# 18.16f", x[2]);
 	else
 	  printf("%# 14.9f", x[2]);
 	break;
@@ -2621,6 +2693,16 @@ static int print_line(int mode, AS_BOOL is_first, int sid_mode)
   return OK;
 }
 
+// name of the ayanamsa; "unknown" for a mode without a name (the library
+// returns NULL, which printf("%s") does not print on every system)
+static const char *aya_name(int32 sid_mode)
+{
+  const char *s = swe_get_ayanamsa_name(sid_mode);
+  if (s == NULL)
+    return "unknown";
+  return s;
+}
+
 static char *dms(double xv, int32 iflg)
 {
   int izod;
@@ -2629,7 +2711,7 @@ static char *dms(double xv, int32 iflg)
   char *sp, s1[50];
   static char s[50];
   int sgn;
-#if MSDOS  
+#ifdef _WIN32
   if (_isnan(xv))
     return "nan";
 #else
@@ -2764,7 +2846,7 @@ static int32 orbital_elements(double tjd_et, int32 ipl, int32 iflag, char *serr)
   int32 retval;
   double dret[20], jut;
   int32 jyear, jmon, jday;
-  char sdateperi[20];
+  char sdateperi[40];
   retval = swe_get_orbital_elements(tjd_et, ipl, iflag, dret, serr);
   if (retval == ERR) {
     printf("%s\n", serr);
@@ -2995,7 +3077,7 @@ static int32 call_lunar_eclipse(double t_ut, int32 whicheph, int32 special_mode,
   int rval, ihou, imin, isec, isgn;
   double dfrc, attr[30], dt, xx[6], geopos_max[3];
   char s1[AS_MAXCH], s2[AS_MAXCH], sout_short[2 * LEN_SOUT], sfmt[AS_MAXCH], *styp = "none", *sgj;
-  char slon[8], slat[8], saros[40];
+  char slon[20], slat[20], saros[40];
   geopos_max[0] = 0; geopos_max[1] = 0;
   /* no selective eclipse type set, set all */
   if (with_chart_link) do_printf("<pre>");
@@ -3225,12 +3307,16 @@ ERR) {
       char stim[80];
       int iflg = 0; 
       char cal = gregflag ? 'g' : 'j';
+      static int lcount = 0;
+      lcount++;
       strcpy(stim, hms(jut,BIT_LZEROES));
       format_lon_lat(slon, slat, geopos_max[0], geopos_max[1]);
       while (*stim == ' ') our_strcpy(stim, stim + 1);
       if (*stim == '0') our_strcpy(stim, stim + 1);
       sprintf(snat, "Lunar Eclipse %s,%s,e,%d,%d,%d,%s,h0e,%cnu,%d,Moon Zenith location,,%s,%s,u,0,0,0", saros, styp, jday, jmon, jyear, stim, cal, iflg, slon, slat);
-      sprintf(sout, "<a href='https://www.astro.com/cgi/chart.cgi?muasp=1;nhor=1;act=chmnat;nd1=%s;rs=1;iseclipse=1' target='eclipse'>chart link</a>\n\n", snat);
+      sprintf(sout, "<a id='swepop%dl' href='/cgi/chart.cgi?muasp=1;nhor=1;act=chmnat;nd1=%s;rs=1;iseclipse=1' target='eclipse'>chart popup</a>", lcount, snat);
+      do_printf(sout);
+      sprintf(sout, " <a href='/cgi/chart.cgi?muasp=1;nhor=1;act=chmnat;nd1=%s;rs=1;iseclipse=1' target='eclipse'>chart link</a>\n\n", snat);
       do_printf(sout);
     }
   }
@@ -3241,8 +3327,8 @@ ERR) {
 static int32 call_solar_eclipse(double t_ut, int32 whicheph, int32 special_mode, double *geopos, char *serr)
 {
   int i, ii, retc = OK, eclflag, ecl_type = 0;
-  double dt, tret[30], attr[30], geopos_max[3];
-  char slon[8], slat[8], saros[20];
+  double dt, tret[30], attr[30], geopos_max[10];
+  char slon[20], slat[20], saros[20];
   char s1[AS_MAXCH], s2[AS_MAXCH], sout_short[AS_MAXCH + LEN_SOUT], *styp = "none", *sgj;
   AS_BOOL has_found = FALSE;
   /* no selective eclipse type set, set all */
@@ -3331,14 +3417,6 @@ attr, direction_flag, serr)) == ERR) {
 	    strcat(sout, "   -         ");
 	  }
 	  if (have_gap_parameter) sprintf(sout + strlen(sout), "\t");
-#if 0
-	  sprintf(sout + strlen(sout), "\t%d min %4.2f sec   %s %s %s %s", 
-                (int) dt, fmod(dt, 1) * 60, 
-                strcpy(s1, hms(fmod(tret[1] + 0.5, 1) * 24, BIT_LZEROES)), 
-                strcpy(s3, hms(fmod(tret[2] + 0.5, 1) * 24, BIT_LZEROES)), 
-                strcpy(s4, hms(fmod(tret[3] + 0.5, 1) * 24, BIT_LZEROES)),
-                strcpy(s2, hms(fmod(tret[4] + 0.5, 1) * 24, BIT_LZEROES)));
-#endif
 	  sprintf(sout + strlen(sout), "dt=%.1f", swe_deltat_ex(tret[0], whicheph, serr) * 86400.0);
 	  strcat(sout, "\n");
 	  if (have_gap_parameter) insert_gap_string_for_tabs(sout, gap);
@@ -3379,6 +3457,7 @@ attr, direction_flag, serr)) == ERR) {
         strcat(sout, " non-central");
       sprintf(sout + strlen(sout), " solar\t");
       swe_sol_eclipse_where(t_ut, whicheph, geopos_max, attr, serr);
+      geopos_max[2] = 0;	/* height of the place of maximum: sea level (until 3.01 not set) */
       if (time_flag & (BIT_TIME_LMT | BIT_TIME_LAT)) {
 	for (i = 0; i < 10; i++) {
 	  if (tret[i] != 0) {
@@ -3450,12 +3529,16 @@ attr, direction_flag, serr)) == ERR) {
 	char stim[80];
 	int iflg = 0; // NAT_IFLG_UNKNOWN_TIME;
 	char cal = gregflag ? 'g' : 'j';
+	static int scount = 0;
+	scount++;
 	format_lon_lat(slon, slat, geopos_max[0], geopos_max[1]);
 	strcpy(stim, hms(jut,BIT_LZEROES));
 	while (*stim == ' ') our_strcpy(stim, stim + 1);
 	if (*stim == '0') our_strcpy(stim, stim + 1);
 	sprintf(snat, "Solar Eclipse %s,%s,e,%d,%d,%d,%s,h0e,%cnu,%d,Location of Maximum,,%s,%s,u,0,0,0", saros, styp, jday, jmon, jyear, stim, cal, iflg, slon, slat);
-	sprintf(sout, "<a href='https://www.astro.com/cgi/chart.cgi?muasp=1;nhor=1;act=chmnat;nd1=%s;rs=1;iseclipse=1;topo=1' target='eclipse'>chart link</a>\n\n", snat);
+	sprintf(sout, "<a id='swepop%ds' href='/cgi/chart.cgi?muasp=1;nhor=1;act=chmnat;nd1=%s;rs=1;iseclipse=1;topo=1' target='eclipse'>chart popup</a>", scount, snat);
+	do_printf(sout);
+	sprintf(sout, " <a href='/cgi/chart.cgi?muasp=1;nhor=1;act=chmnat;nd1=%s;rs=1;iseclipse=1;topo=1' target='eclipse'>chart link</a>\n\n", snat);
 	do_printf(sout);
       }
     }
@@ -3571,14 +3654,6 @@ static int32 call_lunar_occultation(double t_ut, int32 ipl, char *star, int32 wh
 	  else
 	    strcat(sout, "   -         ");
 	  if (have_gap_parameter) sprintf(sout + strlen(sout), "\t");
-#if 0
-	  sprintf(sout + strlen(sout), "\t%d min %4.2f sec   %s %s %s %s", 
-                (int) dt, fmod(dt, 1) * 60, 
-                strcpy(s1, hms(fmod(tret[1] + 0.5, 1) * 24, BIT_LZEROES)), 
-                strcpy(s3, hms(fmod(tret[2] + 0.5, 1) * 24, BIT_LZEROES)), 
-                strcpy(s4, hms(fmod(tret[3] + 0.5, 1) * 24, BIT_LZEROES)),
-                strcpy(s2, hms(fmod(tret[4] + 0.5, 1) * 24, BIT_LZEROES)));
-#endif
 	  sprintf(sout + strlen(sout), "dt=%.1f", swe_deltat_ex(tret[0], whicheph, serr) * 86400.0);
 	  strcat(sout, "\n");
 	  if (have_gap_parameter) insert_gap_string_for_tabs(sout, gap);
@@ -3617,6 +3692,7 @@ static int32 call_lunar_occultation(double t_ut, int32 ipl, char *star, int32 wh
         strcat(sout, "non-central ");
       t_ut = tret[0];
       swe_lun_occult_where(t_ut, ipl, star, whicheph, geopos_max, attr, serr);
+      geopos_max[2] = 0;	/* height of the place of maximum: sea level (until 3.01 not set) */
       /* for (i = 0; i < 8; i++) {
         printf("attr[%d]=%.17f\n", i, attr[i]);
       } */
@@ -3915,11 +3991,7 @@ static char *hms(double x, int32 iflag)
 
 static void do_printf(char *info)
 {
-#ifdef _WINDOWS
-  fprintf(fp, info);
-#else
   fputs(info,stdout);
-#endif
 }
 
 /* make_ephemeris_path().
@@ -3946,7 +4018,7 @@ static int make_ephemeris_path(char *argv0, char *path)
       sprintf(path + strlen(path), "%c", *PATH_SEPARATOR);
     } 
   }
-#if MSDOS
+#ifdef _WIN32
 {
   char *cpos[20];
   char s[2 * AS_MAXCH], *s1 = s + AS_MAXCH;
@@ -4023,7 +4095,7 @@ static void jd_to_time_string(double jut, char *stimeout)
   }
 }
 
-#if MSDOS
+#ifdef _WIN32
 /**************************************************************
 cut the string s at any char in cutlist; put pointers to partial strings
 into cpos[0..n-1], return number of partial strings;
@@ -4077,3 +4149,86 @@ static char *our_strcpy(char *to, char *from)
   }
   return to;
 }
+
+#if TRUE
+// this function should move to swephlib.c in next release
+int swe_get_named_ast_list(int amax, int *iarr, char*serr) 
+{
+  char si[AS_MAXCH], *sp;
+#  ifdef USE_DLL
+  /* the DLL does not export swi_fopen() and swed: search the path
+   * as swe_set_ephe_path() and swi_fopen() do; environment variable
+   * SE_EPHE_PATH has priority */
+  FILE *fp = NULL;
+  char path[AS_MAXCH], s[2 * AS_MAXCH], *dir;
+  char *env = getenv("SE_EPHE_PATH");
+  if (env != NULL && *env != '\0' && strlen(env) < AS_MAXCH)
+    strcpy(path, env);
+  else if (*ephepath_dll != '\0')
+    strcpy(path, ephepath_dll);
+  else
+    strcpy(path, SE_EPHE_PATH);
+  for (dir = strtok(path, PATH_SEPARATOR); dir != NULL && fp == NULL; dir = strtok(NULL, PATH_SEPARATOR)) {
+    if (strcmp(dir, ".") == 0)
+      *s = '\0';
+    else if (*dir != '\0' && dir[strlen(dir) - 1] != *DIR_GLUE)
+      sprintf(s, "%s%s", dir, DIR_GLUE);
+    else
+      strcpy(s, dir);
+    strcat(s, SE_ASTNAMFILE);
+    fp = fopen(s, "r");
+  }
+  if (fp == NULL && serr != NULL)
+    sprintf(serr, "file %s not found in path %.200s", SE_ASTNAMFILE, ephepath_dll);
+#  else
+  FILE *fp = swi_fopen(&swed, -1, SE_ASTNAMFILE, swed.ephepath, serr);
+#  endif
+  int nast = 0;
+  if (fp == NULL) return ERR;
+  while (fgets(si, AS_MAXCH, fp) != NULL) {
+    sp = si + 8;
+    if (! isdigit(*sp))  {	// named asteroids do not start with digit
+      iarr[nast] = atoi(si);
+      nast++;
+    }
+    if (nast == amax) break;
+  }
+  fclose(fp);
+  return nast;
+}
+
+int print_asteroids(double tjd, double dref, double orb)
+{
+  int i, rc, nast, amax = 30000;
+  int arr[amax];
+  char serr[AS_MAXCH];
+  char si[AS_MAXCH];
+  nast = swe_get_named_ast_list(amax, arr, serr);
+  if (nast == ERR) {
+    printf(" error in swe_get_named_ast_list(): %s\n", serr);
+    return ERR;
+  }
+  strcpy(si,  dms(dref, BIT_ZODIAC|BIT_ROUND_SEC));
+  printf("\nAsteroids near %.6lf° (%s) within orb %.3lf°\n\t(out of %d named asteroids)\n\n", dref, si, orb, nast);
+  for (i = 0; i < nast; i++) {
+    int ipl = arr[i] + SE_AST_OFFSET;
+    double xx[6];
+    rc = swe_calc(tjd, ipl, 0, &xx[0], serr);
+    if (rc >= 0 && dref >= 0) {
+      double d = swe_difdeg2n(dref, xx[0]);
+      char pname[AS_MAXCH];
+      if (fabs(d) <= orb) {
+	char m = ' ';
+	if (d < 0)  {
+	  d = -d;
+	  m = '-';
+	}
+        swe_get_planet_name(ipl, pname);
+	// put orb in front for easy sorting
+	printf("%.3f%c\t%d\t%-20s\n", d, m, arr[i], pname);
+      }
+    }
+  }
+  return OK;
+}
+#endif
