@@ -80,6 +80,7 @@ zend_function_entry swephp_functions[] = {
 	PHP_FE(swe_get_ayanamsa_ex_ut, arginfo_swe_get_ayanamsa_ex_ut)
 	PHP_FE(swe_get_ayanamsa_name, arginfo_swe_get_ayanamsa_name)
 	PHP_FE(swe_version, arginfo_swe_version)
+	PHP_FE(swe_get_denum, arginfo_swe_get_denum)
 	PHP_FE(swe_get_library_path, arginfo_swe_get_library_path)
 	PHP_FE(swe_get_current_file_data, arginfo_swe_get_current_file_data)
 
@@ -123,6 +124,7 @@ zend_function_entry swephp_functions[] = {
 	PHP_FE(swe_pheno_ut, arginfo_swe_pheno_ut)
 	PHP_FE(swe_refrac, arginfo_swe_refrac)
 	PHP_FE(swe_refrac_extended, arginfo_swe_refrac_extended)
+	PHP_FE(swe_set_lapse_rate, arginfo_swe_set_lapse_rate)
 	PHP_FE(swe_azalt, arginfo_swe_azalt)
 	PHP_FE(swe_azalt_rev, arginfo_swe_azalt_rev)
 	PHP_FE(swe_rise_trans, arginfo_swe_rise_trans)
@@ -144,6 +146,7 @@ zend_function_entry swephp_functions[] = {
 	PHP_FE(swe_lmt_to_lat, arginfo_swe_lmt_to_lat)
 	PHP_FE(swe_lat_to_lmt, arginfo_swe_lat_to_lmt)
 	PHP_FE(swe_sidtime0, arginfo_swe_sidtime0)
+	PHP_FE(swe_set_interpolate_nut, arginfo_swe_set_interpolate_nut)
 	PHP_FE(swe_sidtime, arginfo_swe_sidtime)
 	PHP_FE(swe_cotrans, arginfo_swe_cotrans)
 	PHP_FE(swe_cotrans_sp, arginfo_swe_cotrans_sp)
@@ -1985,6 +1988,32 @@ PHP_FUNCTION(swe_version)
 	if(ZEND_NUM_ARGS() != 0) WRONG_PARAM_COUNT;
 
 	RETURN_STRING(swe_version(name));
+}
+
+/* {{{ pod
+=pod
+
+=head1 function swe_get_denum()
+
+Returns the JPL Development Ephemeris number reported by Swiss Ephemeris.
+
+=head3 Parameters (none)
+
+=head3 Return value
+
+    int     Development Ephemeris number.
+
+=head3 C declaration
+
+    int32 swe_get_denum(void);
+
+=cut
+}}} */
+PHP_FUNCTION(swe_get_denum)
+{
+	ZEND_PARSE_PARAMETERS_NONE();
+
+	RETURN_LONG(swe_get_denum());
 }
 
 /* {{{ pod
@@ -4128,6 +4157,43 @@ PHP_FUNCTION(swe_refrac_extended)
 /* {{{ pod
 =pod
 
+=head1 function swe_set_lapse_rate(lapse_rate)
+
+Sets the atmospheric temperature lapse rate for refraction
+calculations in the calling thread.
+
+The default value is 0.0065 K/m.
+
+=head3 Parameters
+
+    double    lapse_rate    Temperature lapse rate in K/m.
+
+=head3 Return value
+
+    void
+
+=head3 C declaration
+
+    void swe_set_lapse_rate(double lapse_rate);
+
+=cut
+}}} */
+PHP_FUNCTION(swe_set_lapse_rate)
+{
+	double lapse_rate;
+
+	ZEND_PARSE_PARAMETERS_START(1, 1)
+		Z_PARAM_DOUBLE(lapse_rate)
+	ZEND_PARSE_PARAMETERS_END();
+
+	swe_set_lapse_rate(lapse_rate);
+
+	RETURN_NULL();
+}
+
+/* {{{ pod
+=pod
+
 =head1 function swe_heliacal_ut(tjdstart, geolon, geolat, geoalt, atpress, attemp, athum, atuom, oage, oeyes, omono, ozoom, odia, otrans, objectname, event_type, helflag)
 
 Compute heliacal risings etc. of a planet or star.
@@ -5157,6 +5223,40 @@ PHP_FUNCTION(swe_sidtime0)
 		return;
 	}
 	RETURN_DOUBLE(swe_sidtime0(tjd_ut, eps, nut));
+}
+
+/* {{{ pod
+=pod
+
+=head1 function swe_set_interpolate_nut(do_interpolate)
+
+Enables or disables nutation interpolation.
+
+=head3 Parameters
+
+    bool    do_interpolate    Enable nutation interpolation.
+
+=head3 Return value
+
+    void
+
+=head3 C declaration
+
+    void swe_set_interpolate_nut(AS_BOOL do_interpolate);
+
+=cut
+}}} */
+PHP_FUNCTION(swe_set_interpolate_nut)
+{
+	zend_bool do_interpolate;
+
+	ZEND_PARSE_PARAMETERS_START(1, 1)
+		Z_PARAM_BOOL(do_interpolate)
+	ZEND_PARSE_PARAMETERS_END();
+
+	swe_set_interpolate_nut((AS_BOOL)do_interpolate);
+
+	RETURN_NULL();
 }
 
 /* {{{ pod

@@ -218,6 +218,11 @@ function swe_get_ayanamsa_name(int $isidmode): string {}
 function swe_version(): string {}
 
 /**
+ * @return int
+ */
+function swe_get_denum(): int {}
+
+/**
  * @return string
  */
 function swe_get_library_path(): string {}
@@ -572,6 +577,12 @@ function swe_refrac_extended(
 ): array {}
 
 /**
+ * @param float $lapse_rate Temperature lapse rate in K/m.
+ * @return void
+ */
+function swe_set_lapse_rate(float $lapse_rate): void {}
+
+/**
  * @param double $tjdstart
  * @param double $geolon
  * @param double $geolat
@@ -861,6 +872,12 @@ function swe_lat_to_lmt(double $tjd_lat, double $geolon): array {}
  * @return float
  */
 function swe_sidtime0(double $tjd_ut, double $eps, double $nut): double {}
+
+/**
+ * @param bool $do_interpolate
+ * @return void
+ */
+function swe_set_interpolate_nut(bool $do_interpolate): void {}
 
 /**
  * @param float $tjd_ut

@@ -1,5 +1,5 @@
 /* This is a generated file, edit swephp.stub.php instead.
- * Stub hash: 206bfa2988e91c9da3c6b6dc9221904391a40746 */
+ * Stub hash: 6a823003b6b7538e5a6923cf83ecad51729c3b06 */
 
 ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_swe_calc, 0, 3, IS_ARRAY, 0)
 	ZEND_ARG_OBJ_INFO(0, tjd_et, double, 0)
@@ -130,6 +130,9 @@ ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_swe_get_ayanamsa_name, 0, 1, IS_
 ZEND_END_ARG_INFO()
 
 ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_swe_version, 0, 0, IS_STRING, 0)
+ZEND_END_ARG_INFO()
+
+ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_swe_get_denum, 0, 0, IS_LONG, 0)
 ZEND_END_ARG_INFO()
 
 #define arginfo_swe_get_library_path arginfo_swe_version
@@ -329,6 +332,10 @@ ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_swe_refrac_extended, 0, 6, IS_AR
 	ZEND_ARG_TYPE_INFO(0, calc_flag, IS_LONG, 0)
 ZEND_END_ARG_INFO()
 
+ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_swe_set_lapse_rate, 0, 1, IS_VOID, 0)
+	ZEND_ARG_TYPE_INFO(0, lapse_rate, IS_DOUBLE, 0)
+ZEND_END_ARG_INFO()
+
 ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_swe_heliacal_ut, 0, 17, IS_ARRAY, 0)
 	ZEND_ARG_OBJ_INFO(0, tjdstart, double, 0)
 	ZEND_ARG_OBJ_INFO(0, geolon, double, 0)
@@ -466,6 +473,10 @@ ZEND_BEGIN_ARG_WITH_RETURN_OBJ_INFO_EX(arginfo_swe_sidtime0, 0, 3, double, 0)
 	ZEND_ARG_OBJ_INFO(0, nut, double, 0)
 ZEND_END_ARG_INFO()
 
+ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_swe_set_interpolate_nut, 0, 1, IS_VOID, 0)
+	ZEND_ARG_TYPE_INFO(0, do_interpolate, _IS_BOOL, 0)
+ZEND_END_ARG_INFO()
+
 #define arginfo_swe_sidtime arginfo_swe_get_ayanamsa_ut
 
 ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_swe_cotrans, 0, 4, IS_ARRAY, 0)
@@ -591,6 +602,7 @@ ZEND_FUNCTION(swe_get_ayanamsa_ut);
 ZEND_FUNCTION(swe_get_ayanamsa_ex_ut);
 ZEND_FUNCTION(swe_get_ayanamsa_name);
 ZEND_FUNCTION(swe_version);
+ZEND_FUNCTION(swe_get_denum);
 ZEND_FUNCTION(swe_get_library_path);
 ZEND_FUNCTION(swe_get_current_file_data);
 ZEND_FUNCTION(swe_date_conversion);
@@ -622,6 +634,7 @@ ZEND_FUNCTION(swe_pheno);
 ZEND_FUNCTION(swe_pheno_ut);
 ZEND_FUNCTION(swe_refrac);
 ZEND_FUNCTION(swe_refrac_extended);
+ZEND_FUNCTION(swe_set_lapse_rate);
 ZEND_FUNCTION(swe_heliacal_ut);
 ZEND_FUNCTION(swe_heliacal_pheno_ut);
 ZEND_FUNCTION(swe_vis_limit_mag);
@@ -639,6 +652,7 @@ ZEND_FUNCTION(swe_time_equ);
 ZEND_FUNCTION(swe_lmt_to_lat);
 ZEND_FUNCTION(swe_lat_to_lmt);
 ZEND_FUNCTION(swe_sidtime0);
+ZEND_FUNCTION(swe_set_interpolate_nut);
 ZEND_FUNCTION(swe_sidtime);
 ZEND_FUNCTION(swe_cotrans);
 ZEND_FUNCTION(swe_cotrans_sp);
@@ -693,6 +707,7 @@ static const zend_function_entry ext_functions[] = {
 	ZEND_FE(swe_get_ayanamsa_ex_ut, arginfo_swe_get_ayanamsa_ex_ut)
 	ZEND_FE(swe_get_ayanamsa_name, arginfo_swe_get_ayanamsa_name)
 	ZEND_FE(swe_version, arginfo_swe_version)
+	ZEND_FE(swe_get_denum, arginfo_swe_get_denum)
 	ZEND_FE(swe_get_library_path, arginfo_swe_get_library_path)
 	ZEND_FE(swe_get_current_file_data, arginfo_swe_get_current_file_data)
 	ZEND_FE(swe_date_conversion, arginfo_swe_date_conversion)
@@ -724,6 +739,7 @@ static const zend_function_entry ext_functions[] = {
 	ZEND_FE(swe_pheno_ut, arginfo_swe_pheno_ut)
 	ZEND_FE(swe_refrac, arginfo_swe_refrac)
 	ZEND_FE(swe_refrac_extended, arginfo_swe_refrac_extended)
+	ZEND_FE(swe_set_lapse_rate, arginfo_swe_set_lapse_rate)
 	ZEND_FE(swe_heliacal_ut, arginfo_swe_heliacal_ut)
 	ZEND_FE(swe_heliacal_pheno_ut, arginfo_swe_heliacal_pheno_ut)
 	ZEND_FE(swe_vis_limit_mag, arginfo_swe_vis_limit_mag)
@@ -741,6 +757,7 @@ static const zend_function_entry ext_functions[] = {
 	ZEND_FE(swe_lmt_to_lat, arginfo_swe_lmt_to_lat)
 	ZEND_FE(swe_lat_to_lmt, arginfo_swe_lat_to_lmt)
 	ZEND_FE(swe_sidtime0, arginfo_swe_sidtime0)
+	ZEND_FE(swe_set_interpolate_nut, arginfo_swe_set_interpolate_nut)
 	ZEND_FE(swe_sidtime, arginfo_swe_sidtime)
 	ZEND_FE(swe_cotrans, arginfo_swe_cotrans)
 	ZEND_FE(swe_cotrans_sp, arginfo_swe_cotrans_sp)
