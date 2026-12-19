@@ -1,5 +1,5 @@
 --TEST--
-Basic test
+Test degree splitting and rounding modes.
 --SKIPIF--
 <?php
 if (!extension_loaded('swephp')) {
@@ -10,7 +10,6 @@ if (!extension_loaded('swephp')) {
 <?php
 include 'utility/Format.php';
 
-# Run multiple to test for constants implementation.
 var_dump(Format::round(swe_split_deg(123.123, 0)));
 var_dump(Format::round(swe_split_deg(123.123, SE_SPLIT_DEG_ROUND_SEC)));
 var_dump(Format::round(swe_split_deg(123.123, SE_SPLIT_DEG_ROUND_MIN)));
@@ -41,7 +40,7 @@ array(5) {
   ["sec"]=>
   int(23)
   ["secfr"]=>
-  float(23)
+  float(0)
   ["sgn"]=>
   int(1)
 }
@@ -51,9 +50,9 @@ array(5) {
   ["min"]=>
   int(7)
   ["sec"]=>
-  int(52)
+  int(0)
   ["secfr"]=>
-  float(52)
+  float(0)
   ["sgn"]=>
   int(1)
 }
@@ -61,11 +60,11 @@ array(5) {
   ["deg"]=>
   int(123)
   ["min"]=>
-  int(37)
+  int(0)
   ["sec"]=>
-  int(22)
+  int(0)
   ["secfr"]=>
-  float(22)
+  float(0)
   ["sgn"]=>
   int(1)
 }

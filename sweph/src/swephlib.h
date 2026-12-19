@@ -4,7 +4,7 @@
   Authors: Dieter Koch and Alois Treindl, Astrodienst Zurich
 
 ************************************************************/
-/* Copyright (C) 1997 - 2021 Astrodienst AG, Switzerland.  All rights reserved.
+/* Copyright (C) 1997 - 2026 Astrodienst AG, Switzerland.  All rights reserved.
 
   License conditions
   ------------------
@@ -58,6 +58,8 @@
   for promoting such software, products or services.
 */
 
+struct swe_data;	/* the library state (sweph.h), first parameter of swi_ functions */
+
 #define PREC_IAU_1976_CTIES          2.0 	/* J2000 +/- two centuries */
 #define PREC_IAU_2000_CTIES          2.0 	/* J2000 +/- two centuries */
 /* we use P03 for whole ephemeris */
@@ -68,8 +70,11 @@
  * the earth orientation parameters related to the IAU 1980 nutation
  * theory. 
  * Download the file 
- * datacenter.iers.org/eop/-/somos/5Rgv/document/tx13iers.u24/eopc04_08.62-now
- * and rename it as eop_1962_today.txt. For current data and estimations for
+ * https://datacenter.iers.org/data/latestVersion/EOP_14_C04_IAU1980_one_file_1962-now.txt
+ * and rename it as eop_1962_today.txt. 
+ * (Note, this file differs from earlier versions after 31 Dec. 1984 because  
+ * the terrestrial reference frame ITRF2008 was replaced by ITRF2014.)
+ * For current data and estimations for
  * the near future, also download maia.usno.navy.mil/ser7/finals.all and 
  * rename it as eop_finals.txt */
 #define DPSI_DEPS_IAU1980_FILE_EOPC04   "eop_1962_today.txt"
@@ -107,38 +112,42 @@ extern void swi_polcart_sp(double *l, double *x);
 extern void swi_polcart(double *l, double *x);
 
 /* GCRS to J2000 */
-extern void swi_bias(double *x, double tjd, int32 iflag, AS_BOOL backward);
+extern void swi_bias(struct swe_data *swed, double *x, double tjd, int32 iflag, AS_BOOL backward);
 extern void swi_get_eop_time_range(void);
 /* GCRS to FK5 */
 extern void swi_icrs2fk5(double *x, int32 iflag, AS_BOOL backward);
 
 /* precession */
-extern int swi_precess(double *R, double J, int32 iflag, int direction );
-extern void swi_precess_speed(double *xx, double t, int32 iflag, int direction);
+extern int swi_precess(struct swe_data *swed, double *R, double J, int32 iflag, int direction );
+extern void swi_precess_speed(struct swe_data *swed, double *xx, double t, int32 iflag, int direction);
 
-extern int32 swi_guess_ephe_flag(void);
+extern int32 swi_guess_ephe_flag(struct swe_data *swed);
 
 /* from sweph.c, light deflection, aberration, etc. */
-extern void swi_deflect_light(double *xx, double dt, int32 iflag);
+extern int32 swi_plaus_iflag(struct swe_data *swed, int32 iflag, int32 ipl, double tjd, char *serr);
+extern void swi_deflect_light(struct swe_data *swed, double *xx, double dt, int32 iflag);
 extern void swi_aberr_light(double *xx, double *xe, int32 iflag);
-extern int swi_plan_for_osc_elem(int32 iflag, double tjd, double *xx);
-extern int swi_trop_ra2sid_lon(double *xin, double *xout, double *xoutr, int32 iflag);
-extern int swi_trop_ra2sid_lon_sosy(double *xin, double *xout, int32 iflag);
-extern int swi_get_observer(double tjd, int32 iflag, 
+extern int swi_plan_for_osc_elem(struct swe_data *swed, int32 iflag, double tjd, double *xx);
+extern int swi_trop_ra2sid_lon(struct swe_data *swed, double *xin, double *xout, double *xoutr, int32 iflag);
+extern int swi_trop_ra2sid_lon_sosy(struct swe_data *swed, double *xin, double *xout, int32 iflag);
+extern int swi_get_observer(struct swe_data *swed, double tjd, int32 iflag, 
 	AS_BOOL do_save, double *xobs, char *serr);
-extern void swi_force_app_pos_etc(void);
+extern void swi_force_app_pos_etc(struct swe_data *swed);
+struct topo_save; /* sweph.h; swetest.c includes this file without sweph.h */
+extern void swi_topo_save(struct swe_data *swed, struct topo_save *ts);
+extern void swi_topo_restore(struct swe_data *swed, struct topo_save *ts);
 
 /* obliquity of ecliptic */
-extern void swi_check_ecliptic(double tjd, int32 iflag);
-extern double swi_epsiln(double J, int32 iflag);
+extern void swi_check_ecliptic(struct swe_data *swed, double tjd, int32 iflag);
+extern double swi_epsiln(struct swe_data *swed, double J, int32 iflag);
 extern void swi_ldp_peps(double J, double *dpre, double *deps);
 
 /* nutation */
-extern void swi_check_nutation(double tjd, int32 iflag);
-extern int swi_nutation(double J, int32 iflag, double *nutlo);
-extern void swi_nutate(double *xx, int32 iflag, AS_BOOL backward);
+extern void swi_check_nutation(struct swe_data *swed, double tjd, int32 iflag);
+extern int swi_nutation(struct swe_data *swed, double J, int32 iflag, double *nutlo);
+extern void swi_nutate(struct swe_data *swed, double *xx, int32 iflag, AS_BOOL backward);
 
-extern void swi_mean_lunar_elements(double tjd, 
+extern void swi_mean_lunar_elements(struct swe_data *swed, double tjd, int32 iflag,
 							 double *node, double *dnode, 
 							 double *peri, double *dperi);
 /* */
@@ -152,6 +161,8 @@ extern double swi_edcheb(double x, double *coef, int ncf);
 extern void swi_cross_prod(double *a, double *b, double *x);
 /* dot product of vecotrs */
 extern double swi_dot_prod_unit(double *x, double *y);
+/* angle between two vectors in radians, accurate also near 0 */
+extern double swi_vec_angle(double *x, double *y);
 
 extern double swi_angnorm(double x);
 
@@ -163,10 +174,11 @@ extern uint32 swi_crc32(unsigned char *buf, int len);
 
 extern int swi_cutstr(char *s, char *cutlist, char *cpos[], int nmax);
 extern char *swi_right_trim(char *s);
+extern char *swi_fmt_double(double x, int ndec, char *s);
 
 extern double swi_kepler(double E, double M, double ecce);
 
-extern char *swi_get_fict_name(int32 ipl, char *s);
+extern char *swi_get_fict_name(struct swe_data *swed, int32 ipl, char *s);
 
 extern void swi_FK4_FK5(double *xp, double tjd);
 
@@ -175,15 +187,3 @@ extern char *swi_strncpy(char *to, char *from, size_t n);
 
 extern double swi_deltat_ephe(double tjd_ut, int32 epheflag);
 
-#ifdef TRACE
-#  define TRACE_COUNT_MAX         10000
-  extern TLS FILE *swi_fp_trace_c;
-  extern TLS FILE *swi_fp_trace_out;
-  extern TLS int32 swi_trace_count;
-  extern void swi_open_trace(char *serr);
-  static const char *fname_trace_c = "swetrace.c";
-  static const char *fname_trace_out = "swetrace.txt";
-#ifdef FORCE_IFLAG
-  static const char *fname_force_flg = "force.flg";
-#endif
-#endif /* TRACE */

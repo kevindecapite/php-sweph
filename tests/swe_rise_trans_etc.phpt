@@ -119,7 +119,7 @@ array(12) {
     ["lat"]=>
     float(2.433218)
     ["speed"]=>
-    float(14.221994)
+    float(14.222006)
   }
   [2]=>
   array(4) {
@@ -130,7 +130,7 @@ array(12) {
     ["lat"]=>
     float(-0.15312)
     ["speed"]=>
-    float(1.831599)
+    float(1.831596)
   }
   [3]=>
   array(4) {
@@ -141,7 +141,7 @@ array(12) {
     ["lat"]=>
     float(1.606489)
     ["speed"]=>
-    float(1.203191)
+    float(1.20319)
   }
   [4]=>
   array(4) {
@@ -159,9 +159,9 @@ array(12) {
     ["name"]=>
     string(7) "Jupiter"
     ["lng"]=>
-    float(330.959482)
+    float(330.95948)
     ["lat"]=>
-    float(-1.086721)
+    float(-1.086722)
     ["speed"]=>
     float(-0.084815)
   }
@@ -181,9 +181,9 @@ array(12) {
     ["name"]=>
     string(6) "Uranus"
     ["lng"]=>
-    float(44.363312)
+    float(44.363314)
     ["lat"]=>
-    float(-0.409489)
+    float(-0.409491)
     ["speed"]=>
     float(0.025946)
   }
@@ -192,9 +192,9 @@ array(12) {
     ["name"]=>
     string(7) "Neptune"
     ["lng"]=>
-    float(353.061322)
+    float(353.06132)
     ["lat"]=>
-    float(-1.144519)
+    float(-1.144521)
     ["speed"]=>
     float(-0.011878)
   }
@@ -203,7 +203,7 @@ array(12) {
     ["name"]=>
     string(5) "Pluto"
     ["lng"]=>
-    float(295.544263)
+    float(295.544272)
     ["lat"]=>
     float(-1.573848)
     ["speed"]=>
@@ -271,7 +271,7 @@ array(4) {
     ["what"]=>
     string(17) "lower_mer_transit"
     ["tr"]=>
-    float(2459414.793603)
+    float(2459414.793606)
     ["when"]=>
     string(20) "2021 7 19  7:2:47 UT"
   }
@@ -294,7 +294,7 @@ array(5) {
     ["what"]=>
     string(11) "mer_transit"
     ["tr"]=>
-    float(2459414.84822)
+    float(2459414.848221)
     ["when"]=>
     string(21) "2021 7 19  8:21:26 UT"
   }

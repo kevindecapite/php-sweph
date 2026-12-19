@@ -20,6 +20,15 @@
 
 #include "swephexp.h"
 
+/* Compatibility with PHP 8.6 and later. */
+#ifndef WRONG_PARAM_COUNT
+#define WRONG_PARAM_COUNT \
+    do { \
+        zend_wrong_param_count(); \
+        RETURN_THROWS(); \
+    } while (0)
+#endif
+
 #define SWEPH_EXTENSION_VERSION "2.0 Rev: 29"
 
 #if PHP_MAJOR_VERSION < 8
@@ -71,6 +80,7 @@ zend_function_entry swephp_functions[] = {
 	PHP_FE(swe_get_ayanamsa_ex_ut, arginfo_swe_get_ayanamsa_ex_ut)
 	PHP_FE(swe_get_ayanamsa_name, arginfo_swe_get_ayanamsa_name)
 	PHP_FE(swe_version, arginfo_swe_version)
+	PHP_FE(swe_get_denum, arginfo_swe_get_denum)
 	PHP_FE(swe_get_library_path, arginfo_swe_get_library_path)
 	PHP_FE(swe_get_current_file_data, arginfo_swe_get_current_file_data)
 
@@ -114,6 +124,7 @@ zend_function_entry swephp_functions[] = {
 	PHP_FE(swe_pheno_ut, arginfo_swe_pheno_ut)
 	PHP_FE(swe_refrac, arginfo_swe_refrac)
 	PHP_FE(swe_refrac_extended, arginfo_swe_refrac_extended)
+	PHP_FE(swe_set_lapse_rate, arginfo_swe_set_lapse_rate)
 	PHP_FE(swe_azalt, arginfo_swe_azalt)
 	PHP_FE(swe_azalt_rev, arginfo_swe_azalt_rev)
 	PHP_FE(swe_rise_trans, arginfo_swe_rise_trans)
@@ -135,6 +146,7 @@ zend_function_entry swephp_functions[] = {
 	PHP_FE(swe_lmt_to_lat, arginfo_swe_lmt_to_lat)
 	PHP_FE(swe_lat_to_lmt, arginfo_swe_lat_to_lmt)
 	PHP_FE(swe_sidtime0, arginfo_swe_sidtime0)
+	PHP_FE(swe_set_interpolate_nut, arginfo_swe_set_interpolate_nut)
 	PHP_FE(swe_sidtime, arginfo_swe_sidtime)
 	PHP_FE(swe_cotrans, arginfo_swe_cotrans)
 	PHP_FE(swe_cotrans_sp, arginfo_swe_cotrans_sp)
@@ -436,6 +448,9 @@ PHP_MINIT_FUNCTION(swephp)
 	REGISTER_LONG_CONSTANT("SE_BIT_FIXED_DISC_SIZE", SE_BIT_FIXED_DISC_SIZE, CONST_CS | CONST_PERSISTENT);
 	REGISTER_LONG_CONSTANT("SE_BIT_GEOCTR_NO_ECL_LAT", SE_BIT_GEOCTR_NO_ECL_LAT , CONST_CS | CONST_PERSISTENT);
 	REGISTER_LONG_CONSTANT("SE_BIT_HINDU_RISING", SE_BIT_HINDU_RISING , CONST_CS | CONST_PERSISTENT);
+	#ifdef SE_BIT_ASTROLOGICAL_RISING
+	REGISTER_LONG_CONSTANT("SE_BIT_ASTROLOGICAL_RISING", SE_BIT_ASTROLOGICAL_RISING, CONST_CS | CONST_PERSISTENT);
+	#endif
 
 	/* for swe_azalt() and swe_azalt_rev() */
 	REGISTER_LONG_CONSTANT("SE_ECL2HOR", SE_ECL2HOR, CONST_CS | CONST_PERSISTENT);
@@ -460,9 +475,14 @@ PHP_MINIT_FUNCTION(swephp)
 	REGISTER_DOUBLE_CONSTANT("SE_TIDAL_DE441", SE_TIDAL_DE441, CONST_CS | CONST_PERSISTENT);
 	REGISTER_DOUBLE_CONSTANT("SE_TIDAL_26", SE_TIDAL_26, CONST_CS | CONST_PERSISTENT);
 	REGISTER_DOUBLE_CONSTANT("SE_TIDAL_STEPHENSON_2016", SE_TIDAL_STEPHENSON_2016, CONST_CS | CONST_PERSISTENT);
+	#ifdef SE_TIDAL_STEPHENSON_2020
+	REGISTER_DOUBLE_CONSTANT("SE_TIDAL_STEPHENSON_2020", SE_TIDAL_STEPHENSON_2020, CONST_CS | CONST_PERSISTENT);
+	#endif
 	REGISTER_DOUBLE_CONSTANT("SE_TIDAL_DEFAULT", SE_TIDAL_DEFAULT, CONST_CS | CONST_PERSISTENT);
 	REGISTER_LONG_CONSTANT("SE_TIDAL_AUTOMATIC", SE_TIDAL_AUTOMATIC, CONST_CS | CONST_PERSISTENT);
+	#ifdef SE_TIDAL_MOSEPH
 	REGISTER_DOUBLE_CONSTANT("SE_TIDAL_MOSEPH", SE_TIDAL_MOSEPH, CONST_CS | CONST_PERSISTENT);
+	#endif
 	REGISTER_DOUBLE_CONSTANT("SE_TIDAL_SWIEPH", SE_TIDAL_SWIEPH, CONST_CS | CONST_PERSISTENT);
 	REGISTER_DOUBLE_CONSTANT("SE_TIDAL_JPLEPH", SE_TIDAL_JPLEPH, CONST_CS | CONST_PERSISTENT);
 
@@ -484,6 +504,56 @@ PHP_MINIT_FUNCTION(swephp)
 	REGISTER_LONG_CONSTANT("SE_HELFLAG_NO_DETAILS", SE_HELFLAG_NO_DETAILS, CONST_CS | CONST_PERSISTENT);
 	REGISTER_LONG_CONSTANT("SE_HELFLAG_VISLIM_DARK", SE_HELFLAG_VISLIM_DARK, CONST_CS | CONST_PERSISTENT);
 	REGISTER_LONG_CONSTANT("SE_HELFLAG_VISLIM_NOMOON", SE_HELFLAG_VISLIM_NOMOON, CONST_CS | CONST_PERSISTENT);
+
+	/* Additional calculation flags */
+	REGISTER_LONG_CONSTANT("SEFLG_ASTROMETRIC", SEFLG_ASTROMETRIC, CONST_CS | CONST_PERSISTENT);
+	REGISTER_LONG_CONSTANT("SEFLG_ORBEL_AA", SEFLG_ORBEL_AA, CONST_CS | CONST_PERSISTENT);
+	REGISTER_LONG_CONSTANT("SEFLG_TROPICAL", SEFLG_TROPICAL, CONST_CS | CONST_PERSISTENT);
+
+	/* Sidereal calculation flags */
+	REGISTER_LONG_CONSTANT("SE_SIDBIT_USER_UT", SE_SIDBIT_USER_UT, CONST_CS | CONST_PERSISTENT);
+
+	/* Eclipses and occultations */
+	REGISTER_LONG_CONSTANT("SE_ECL_ALLTYPES_LUNAR", SE_ECL_ALLTYPES_LUNAR, CONST_CS | CONST_PERSISTENT);
+	REGISTER_LONG_CONSTANT("SE_ECL_ALLTYPES_SOLAR", SE_ECL_ALLTYPES_SOLAR, CONST_CS | CONST_PERSISTENT);
+	REGISTER_LONG_CONSTANT("SE_ECL_HYBRID", SE_ECL_HYBRID, CONST_CS | CONST_PERSISTENT);
+	REGISTER_LONG_CONSTANT("SE_ECL_OCC_BEG_DAYLIGHT", SE_ECL_OCC_BEG_DAYLIGHT, CONST_CS | CONST_PERSISTENT);
+	REGISTER_LONG_CONSTANT("SE_ECL_OCC_END_DAYLIGHT", SE_ECL_OCC_END_DAYLIGHT, CONST_CS | CONST_PERSISTENT);
+	REGISTER_LONG_CONSTANT("SE_ECL_PARTBEG_VISIBLE", SE_ECL_PARTBEG_VISIBLE, CONST_CS | CONST_PERSISTENT);
+	REGISTER_LONG_CONSTANT("SE_ECL_PARTEND_VISIBLE", SE_ECL_PARTEND_VISIBLE, CONST_CS | CONST_PERSISTENT);
+	REGISTER_LONG_CONSTANT("SE_ECL_PENUMBBEG_VISIBLE", SE_ECL_PENUMBBEG_VISIBLE, CONST_CS | CONST_PERSISTENT);
+	REGISTER_LONG_CONSTANT("SE_ECL_PENUMBEND_VISIBLE", SE_ECL_PENUMBEND_VISIBLE, CONST_CS | CONST_PERSISTENT);
+	REGISTER_LONG_CONSTANT("SE_ECL_TOTBEG_VISIBLE", SE_ECL_TOTBEG_VISIBLE, CONST_CS | CONST_PERSISTENT);
+	REGISTER_LONG_CONSTANT("SE_ECL_TOTEND_VISIBLE", SE_ECL_TOTEND_VISIBLE, CONST_CS | CONST_PERSISTENT);
+
+	/* Heliacal events and visibility */
+	REGISTER_LONG_CONSTANT("SE_MORNING_FIRST", SE_MORNING_FIRST, CONST_CS | CONST_PERSISTENT);
+	REGISTER_LONG_CONSTANT("SE_EVENING_LAST", SE_EVENING_LAST, CONST_CS | CONST_PERSISTENT);
+	REGISTER_LONG_CONSTANT("SE_PHOTOPIC_FLAG", SE_PHOTOPIC_FLAG, CONST_CS | CONST_PERSISTENT);
+	REGISTER_LONG_CONSTANT("SE_SCOTOPIC_FLAG", SE_SCOTOPIC_FLAG, CONST_CS | CONST_PERSISTENT);
+	REGISTER_LONG_CONSTANT("SE_MIXEDOPIC_FLAG", SE_MIXEDOPIC_FLAG, CONST_CS | CONST_PERSISTENT);
+
+	/* Astronomical units */
+	REGISTER_DOUBLE_CONSTANT("SE_AUNIT_TO_KM", SE_AUNIT_TO_KM, CONST_CS | CONST_PERSISTENT);
+	REGISTER_DOUBLE_CONSTANT("SE_AUNIT_TO_LIGHTYEAR", SE_AUNIT_TO_LIGHTYEAR, CONST_CS | CONST_PERSISTENT);
+	REGISTER_DOUBLE_CONSTANT("SE_AUNIT_TO_PARSEC", SE_AUNIT_TO_PARSEC, CONST_CS | CONST_PERSISTENT);
+
+	/* Delta T */
+	REGISTER_DOUBLE_CONSTANT("SE_DELTAT_AUTOMATIC", SE_DELTAT_AUTOMATIC, CONST_CS | CONST_PERSISTENT);
+
+	/* Ephemeris metadata and planetary moons */
+	REGISTER_LONG_CONSTANT("SE_DE_NUMBER", SE_DE_NUMBER, CONST_CS | CONST_PERSISTENT);
+	REGISTER_LONG_CONSTANT("SE_PLMOON_OFFSET", SE_PLMOON_OFFSET, CONST_CS | CONST_PERSISTENT);
+
+	/* JPL ephemeris filenames */
+	REGISTER_STRING_CONSTANT("SE_FNAME_DE200", SE_FNAME_DE200, CONST_CS | CONST_PERSISTENT);
+	REGISTER_STRING_CONSTANT("SE_FNAME_DE403", SE_FNAME_DE403, CONST_CS | CONST_PERSISTENT);
+	REGISTER_STRING_CONSTANT("SE_FNAME_DE404", SE_FNAME_DE404, CONST_CS | CONST_PERSISTENT);
+	REGISTER_STRING_CONSTANT("SE_FNAME_DE405", SE_FNAME_DE405, CONST_CS | CONST_PERSISTENT);
+	REGISTER_STRING_CONSTANT("SE_FNAME_DE406", SE_FNAME_DE406, CONST_CS | CONST_PERSISTENT);
+	REGISTER_STRING_CONSTANT("SE_FNAME_DE431", SE_FNAME_DE431, CONST_CS | CONST_PERSISTENT);
+	REGISTER_STRING_CONSTANT("SE_FNAME_DE441", SE_FNAME_DE441, CONST_CS | CONST_PERSISTENT);
+	REGISTER_STRING_CONSTANT("SE_FNAME_DFT", SE_FNAME_DFT, CONST_CS | CONST_PERSISTENT);
 
 	return SUCCESS;
 }
@@ -1190,8 +1260,7 @@ PHP_FUNCTION(swe_fixstar)
 		return;
 	}
 	// zend_parse_parameters null-terminates the string it has read
-	if (star_len > MAX_FIXSTAR_NAME) star_ptr[MAX_FIXSTAR_NAME] ='\0';
-	strcpy(star, star_ptr);
+	snprintf(star, sizeof(star), "%s", star_ptr);
 	// php_printf("%s", star);
 	rc = swe_fixstar(star, tjd_et, (int)iflag, xx, serr);
 	if (! (iflag & SEFLG_SPEED)) {
@@ -1250,8 +1319,7 @@ PHP_FUNCTION(swe_fixstar2)
 		return;
 	}
 	// zend_parse_parameters null-terminates the string it has read
-	if (star_len > MAX_FIXSTAR_NAME) star_ptr[MAX_FIXSTAR_NAME] ='\0';
-	strcpy(star, star_ptr);
+	snprintf(star, sizeof(star), "%s", star_ptr);
 	// php_printf("%s", star);
 	rc = swe_fixstar2(star, tjd_et, (int)iflag, xx, serr);
 	// php_printf("%s %s %d\n", star, serr, rc);
@@ -1308,8 +1376,7 @@ PHP_FUNCTION(swe_fixstar_ut)
 		return;
 	}
 	// zend_parse_parameters null-terminates the string it has read
-	if (star_len > MAX_FIXSTAR_NAME) star_ptr[MAX_FIXSTAR_NAME] ='\0';
-	strcpy(star, star_ptr);
+	snprintf(star, sizeof(star), "%s", star_ptr);
 	rc = swe_fixstar_ut(star, tjd_ut, (int)iflag, xx, serr);
 	if (! (iflag & SEFLG_SPEED)) {
 		for (i =3; i < 6; i++) xx[i] = 0; 
@@ -1367,8 +1434,7 @@ PHP_FUNCTION(swe_fixstar2_ut)
 		return;
 	}
 	// zend_parse_parameters null-terminates the string it has read
-	if (star_len > MAX_FIXSTAR_NAME) star_ptr[MAX_FIXSTAR_NAME] ='\0';
-	strcpy(star, star_ptr);
+	snprintf(star, sizeof(star), "%s", star_ptr);
 	rc = swe_fixstar2_ut(star, tjd_ut, (int)iflag, xx, serr);
 
   
@@ -1421,8 +1487,7 @@ PHP_FUNCTION(swe_fixstar_mag)
 		return;
 	}
 	// zend_parse_parameters null-terminates the string it has read
-	if (star_len > MAX_FIXSTAR_NAME) star_ptr[MAX_FIXSTAR_NAME] ='\0';
-	strcpy(star, star_ptr);
+	snprintf(star, sizeof(star), "%s", star_ptr);
 	rc = swe_fixstar_mag(star, &dmag, serr);
 
 	array_init(return_value);
@@ -1473,8 +1538,7 @@ PHP_FUNCTION(swe_fixstar2_mag)
 		return;
 	}
 	// zend_parse_parameters null-terminates the string it has read
-	if (star_len > MAX_FIXSTAR_NAME) star_ptr[MAX_FIXSTAR_NAME] ='\0';
-	strcpy(star, star_ptr);
+	snprintf(star, sizeof(star), "%s", star_ptr);
 	rc = swe_fixstar2_mag(star, &dmag, serr);
 
 	array_init(return_value);
@@ -1515,32 +1579,42 @@ PHP_FUNCTION(swe_close)
 
 =head1 function swe_set_ephe_path(path)
 
-Define the path where SE ephemeris files reside
+Configures the directory or search path for external ephemeris files.
+
+Swiss Ephemeris 3 includes built-in planetary ephemeris data
+covering approximately 1200 CE to 2400 CE.
+
+The SE_EPHE_PATH environment variable can override the configured path.
 
 =head3 Parameters
 
-    string      path        Single directory name or a list of directories, searched in sequence.
+    string|null    path    Optional ephemeris search path.
+                          Omit or pass null to use the default path.
 
-=head3 return (none)
+=head3 Return value
+
+    void
 
 =head3 C declaration
 
-void swe_set_ephe_path(char *path);
+    void swe_set_ephe_path(char *path);
 
 =cut
  }}} */
 PHP_FUNCTION(swe_set_ephe_path)
 {
-	char *arg = emalloc(100);
-	size_t arg_len;
+	char *arg = NULL;
+	size_t arg_len = 0;
 
 	if(ZEND_NUM_ARGS() > 1) WRONG_PARAM_COUNT;
 
-	if (zend_parse_parameters(ZEND_NUM_ARGS(), "s!", &arg, &arg_len) == FAILURE) {
+	if (zend_parse_parameters(ZEND_NUM_ARGS(), "|s!",
+			&arg, &arg_len) == FAILURE) {
 		return;
 	}
-	
+
 	swe_set_ephe_path(arg);
+
 	RETURN_NULL();
 }
 
@@ -1923,6 +1997,32 @@ PHP_FUNCTION(swe_version)
 /* {{{ pod
 =pod
 
+=head1 function swe_get_denum()
+
+Returns the JPL Development Ephemeris number reported by Swiss Ephemeris.
+
+=head3 Parameters (none)
+
+=head3 Return value
+
+    int     Development Ephemeris number.
+
+=head3 C declaration
+
+    int32 swe_get_denum(void);
+
+=cut
+}}} */
+PHP_FUNCTION(swe_get_denum)
+{
+	ZEND_PARSE_PARAMETERS_NONE();
+
+	RETURN_LONG(swe_get_denum());
+}
+
+/* {{{ pod
+=pod
+
 =head1 function swe_get_library_path()
 
 Path to the SE PHP extension library file
@@ -1951,36 +2051,36 @@ PHP_FUNCTION(swe_get_library_path)
 /* {{{ pod
 =pod
 
-=head1 function swe_get_current_file_data (ifno)
+=head1 function swe_get_current_file_data(ifno)
 
-This is a function mostly for debug purposes. It is also useful to find out the time range offered by
-an asteroid file. The function should only be used directly AFTER a successful call to swe_calc() or
-swe_fixstar.
+Returns metadata about an ephemeris file used by the last calculation.
 
-It delivers information about the last used file, depending on parameter ifno:
+Call this function after a successful astronomical calculation.
 
-  ifno = 0     planet file sepl_xxx, used for Sun .. Pluto, or jpl file
-  ifno = 1     moon file semo_xxx
-  ifno = 2     main asteroid file seas_xxx  if such an object was computed
-  ifno = 3     other asteroid or planetary moon file, if such object was computed
-  ifno = 4     star file
+=head3 Parameters
 
-=head3 Parameters 
-  
-    int		ifno
+    int    ifno    Ephemeris file index.
 
-=head3 return array
+    0    Planetary ephemeris file or JPL file.
+    1    Obsolete separate Moon file index.
+    2    Obsolete separate main asteroid file index.
+    3    Other asteroid or planetary moon file.
+    4    Fixed-star file.
 
-  ['path']		string
-  ['tfstart']	double
-  ['tfend']		double
-  ['denum']		int
+=head3 Return value
 
-  In case of error, NULL is returned.
+    ['path']       string    File path or built-in data filename.
+    ['tfstart']    float     Start Julian day of file coverage.
+    ['tfend']      float     End Julian day of file coverage.
+    ['denum']      int       Development Ephemeris number.
+
+Returns null if no metadata is available for the requested index
+or if the index is invalid.
 
 =head3 C declaration
 
- char * swe_get_current_file_data(int ifno, double *tfstart, double *tfend, int *denum);
+    const char *swe_get_current_file_data(int ifno, double *tfstart,
+        double *tfend, int *denum);
 
 =cut
 }}} */
@@ -2017,28 +2117,29 @@ PHP_FUNCTION(swe_get_current_file_data)
 /* {{{ pod
 =pod
 
-=head1 function swe_date_conversion (year, month, day, hour, cal_flag)
+=head1 function swe_date_conversion(year, month, day, hour, cal_flag)
 
-Converts a calendar date to julian day number tjd, with validity check for date.
-Parameter cal_flag is a character, j or g, and not the same as the constants SE_GREG_CAL and
-SE_JUL_CAL used in swe_juldate() and swe_revjul()
+Converts a calendar date to a Julian day number and validates the date.
+
+Unlike swe_julday() and swe_revjul(), this function uses a string
+calendar identifier rather than an integer calendar constant.
 
 =head3 Parameters
 
-  int		year
-  int		month		(1..12)
-  int		day			(1..31)
-  double	hour		UT (0.0 .. 23.99999) clock time as double
-  string	'j' or 'g' or string beginning with one of these letters
+    int       year
+    int       month       1 to 12.
+    int       day         1 to 31.
+    float     hour        Decimal hours in Universal Time.
+    string    cal_flag    'g' for Gregorian, 'j' for Julian calendar.
 
-=head3 return value
-  
-  double|null    converted tjd, or in case of illegal input date, NULL.
+=head3 Return value
+
+    float|null    Julian day number, or null for an invalid date.
 
 =head3 C declaration
 
-  int swe_date_conversion( int y , int m , int d , double utime, char c, double *tjd);
-
+    int swe_date_conversion(int y, int m, int d,
+        double utime, char c, double *tjd);
 
 =cut
  }}} */
@@ -2082,11 +2183,15 @@ Converts a calendar date to julian day number tjd, no validity check for date.
   int		month		(1..12)
   int		day			(1..31)
   double	hour		UT (0.0 .. 23.99999) clock time as double
-  int		gregflag	SE_GREG_CAL (==1, default) or SE_JUL_CAL (==0)
+  int|null    gregflag    SE_GREG_CAL (1) or SE_JUL_CAL (0).
 
 =head3 return value
   
   double    converted tjd
+
+For historical PHP compatibility, an omitted calendar parameter
+uses the Gregorian calendar, while explicit null uses the
+Julian calendar.
 
 =head3 C declaration
 
@@ -2097,14 +2202,21 @@ Converts a calendar date to julian day number tjd, no validity check for date.
  }}} */
 PHP_FUNCTION(swe_julday)
 {
-	long year, month, day, gregflag = 1;
+	long year, month, day, gregflag = SE_GREG_CAL;
 	double hour;
+	zend_bool gregflag_is_null = 0;
 
 	if (ZEND_NUM_ARGS() < 4 || ZEND_NUM_ARGS() > 5) WRONG_PARAM_COUNT;
 
-	if (zend_parse_parameters(ZEND_NUM_ARGS(), "llld|l",
-			&year, &month, &day, &hour, &gregflag) == FAILURE) {
+	if (zend_parse_parameters(ZEND_NUM_ARGS(), "llld|l!",
+			&year, &month, &day, &hour,
+			&gregflag, &gregflag_is_null) == FAILURE) {
 		return;
+	}
+
+	/* Preserve historical PHP behavior for explicit null. */
+	if (gregflag_is_null) {
+		gregflag = SE_JUL_CAL;
 	}
 
 	RETURN_DOUBLE(swe_julday((int)year, (int)month, (int)day, hour, (int)gregflag));
@@ -2120,7 +2232,7 @@ Converts julian day number to calendar date
 =head3 Parameters
 
   double	jd		julian day number
-  int		gregflag	SE_GREG_CAL (==1, default) or SE_JUL_CAL (==0)
+  int|null    gregflag    SE_GREG_CAL (1) or SE_JUL_CAL (0).
 
 =head3 return array
 
@@ -2133,6 +2245,10 @@ Converts julian day number to calendar date
   ['isec']		int
   ['dsec']		double
 
+For historical PHP compatibility, an omitted calendar parameter
+uses the Gregorian calendar, while explicit null uses the
+Julian calendar.
+
 =head3 C declaration
 
   void swe_revjul ( double jd, int gregflag, int *jyear, int *jmon, int *jday, double *jut);
@@ -2142,24 +2258,30 @@ Converts julian day number to calendar date
 PHP_FUNCTION(swe_revjul)
 {
 	int year, month, day, ihour, imin, isec;
-	long gregflag = 1;
+	long gregflag = SE_GREG_CAL;
 	double hour, jd, dmin, dsec;
-	
+	zend_bool gregflag_is_null = 0;
+
 	if (ZEND_NUM_ARGS() < 1 || ZEND_NUM_ARGS() > 2) WRONG_PARAM_COUNT;
 
-	if (zend_parse_parameters(ZEND_NUM_ARGS(), "d|l",
-			&jd, &gregflag) == FAILURE) {
+	if (zend_parse_parameters(ZEND_NUM_ARGS(), "d|l!",
+			&jd, &gregflag, &gregflag_is_null) == FAILURE) {
 		return;
+	}
+
+	/* Preserve historical PHP behavior for explicit null. */
+	if (gregflag_is_null) {
+		gregflag = SE_JUL_CAL;
 	}
 
 	swe_revjul(jd, gregflag, &year, &month, &day, &hour);
 
-    dsec = (hour * 3600) + 0.00005;
-    ihour = floor(dsec / 3600);
-    dsec -= ihour * 3600;
-    imin = floor(dsec / 60);
-    dsec -= imin * 60;
-    isec = floor(dsec);
+	dsec = (hour * 3600) + 0.00005;
+	ihour = floor(dsec / 3600);
+	dsec -= ihour * 3600;
+	imin = floor(dsec / 60);
+	dsec -= imin * 60;
+	isec = floor(dsec);
 
 	array_init(return_value);
 
@@ -2432,6 +2554,8 @@ calculated house cusps for given date/time, location and house system
   ['ascmc']	array of 10 doubles
   ['rc']	int	return flag, < 0 in case of error
 
+An empty house-system identifier returns null.
+
 =head3 C declaration
 
   int swe_houses( double tjd_ut, double geolat, double geolon, int hsys, double *cusps, double *ascmc);
@@ -2456,7 +2580,7 @@ PHP_FUNCTION(swe_houses)
 		return;
 	}
 	if (hsys_len < 1)
-		return;
+		RETURN_NULL();
 
 	rc = swe_houses(tjd_ut, geolat, geolon, hsys[0], cusps, ascmc);
 
@@ -2502,6 +2626,8 @@ calculated house cusps for given date/time, location and house system
   ['ascmc']	array of 10 doubles
   ['rc']	int	return flag, < 0 in case of error
 
+An empty house-system identifier returns null.
+
 =head3 C declaration
 
   int swe_houses_ex( double tjd_ut, int iflag, double geolat, double geolon, int hsys, double *cusps, double *ascmc);
@@ -2526,7 +2652,7 @@ PHP_FUNCTION(swe_houses_ex)
 		return;
 	}
 	if (hsys_len < 1)
-		return;
+		RETURN_NULL();
 
 	rc = swe_houses_ex(tjd_ut, (int)iflag, geolat, geolon, hsys[0], cusps, ascmc);
 
@@ -2575,6 +2701,8 @@ calculated house cusps for given date/time, location and house system
   ['rc']			int	return flag, < 0 in case of error
   ['serr']			string
 
+An empty house-system identifier returns null.
+
 =head3 C declaration
 
   int swe_houses_ex2( double tjd_ut, int iflag, double geolat, double geolon, int hsys, double *cusps, double *ascmc, double *cusp_speed, double *ascmc_speed, char *serr);
@@ -2601,7 +2729,7 @@ PHP_FUNCTION(swe_houses_ex2)
 		return;
 	}
 	if (hsys_len < 1)
-		return;
+		RETURN_NULL();
 
 	rc = swe_houses_ex2(tjd_ut, (int)iflag, geolat, geolon, hsys[0], cusps, ascmc, cusp_speed, ascmc_speed, serr);
 
@@ -2656,6 +2784,8 @@ calculated house cusps for given armc, latitude, obliquity and house system
   ['ascmc']	array of 10 doubles
   ['rc']	int	return flag, < 0 in case of error
 
+An empty house-system identifier returns null.
+
 =head3 C declaration
 
   int swe_houses_armc( double armc, double geolat, double eps, int hsys, double *cusps, double *ascmc);
@@ -2679,7 +2809,7 @@ PHP_FUNCTION(swe_houses_armc)
 		return;
 	}
 	if (hsys_len < 1)
-		return;
+		RETURN_NULL();
 
 	rc = swe_houses_armc(armc, geolat, eps, hsys[0], cusps, ascmc);
 
@@ -2727,6 +2857,8 @@ calculated house cusps for given armc, latitude, obliquity and house system
   ['rc']			int	return flag, < 0 in case of error
   ['serr']			string
 
+An empty house-system identifier returns null.
+
 =head3 C declaration
 
   int swe_houses_armc_ex2( double armc, double geolat, double eps, int hsys, double *cusps, double *ascmc, double *cusp_speed, double *ascmc_speed, char *serr);
@@ -2752,7 +2884,7 @@ PHP_FUNCTION(swe_houses_armc_ex2)
 		return;
 	}
 	if (hsys_len < 1)
-		return;
+		RETURN_NULL();
 
 	rc = swe_houses_armc_ex2(armc, geolat, eps, hsys[0], cusps, ascmc, cusp_speed, ascmc_speed, serr);
 
@@ -2811,6 +2943,8 @@ calculated house position of object for given armc, latitude, obliquity and hous
 
 	string		error message
 
+An empty house-system identifier returns null.
+
 =head3 C declaration
 
   double swe_house_pos(double armc, double geolat, double eps, int hsys, double *xpin, char *serr)
@@ -2832,11 +2966,10 @@ PHP_FUNCTION(swe_house_pos)
 		return;
 	}
 	if (hsys_len < 1)
-		return;
+		RETURN_NULL();
 
 	rc = swe_house_pos(armc, geolat, eps, hsys[0], xpin, serr);
 
-	array_init(return_value);
 
 	if ((rc >= 1.0) && (rc < 13.0))
 	{
@@ -2865,6 +2998,8 @@ Get the name of a house system
 
 	or fail if system unknown.
 
+An empty house-system identifier returns null.
+
 =head3 C declaration
 
   char *swe_house_name(int hsys)
@@ -2884,7 +3019,7 @@ PHP_FUNCTION(swe_house_name)
 	}
 
 	if (hsys_len < 1)
-		return;
+		RETURN_NULL();
 	name = (char*)swe_house_name(hsys[0]);
 
 	RETURN_STRING(name);
@@ -2950,7 +3085,7 @@ PHP_FUNCTION(swe_gauquelin_sector)
 		return;
 	}
     if (starname != NULL && s_len > 0)
-		strcpy(star, starname);
+		snprintf(star, sizeof(star), "%s", starname);
 	rc = swe_gauquelin_sector(t_ut, ipl, star, iflag, imeth, geopos,
 			atpress, attemp, &dgsect, serr);
 
@@ -3126,12 +3261,12 @@ PHP_FUNCTION(swe_lun_occult_where)
 
 	if(ZEND_NUM_ARGS() != 4) WRONG_PARAM_COUNT;
 
-	if (zend_parse_parameters(ZEND_NUM_ARGS(), "dlsd",
+	if (zend_parse_parameters(ZEND_NUM_ARGS(), "dlsl",
 			&tjd_ut, &ipl, &starname, &s_len, &ifl, &arg_len) == FAILURE) {
 		return;
 	}
     if (starname != NULL && s_len > 0)
-		strcpy(star, starname);
+		snprintf(star, sizeof(star), "%s", starname);
 	rc = swe_lun_occult_where(tjd_ut, ipl, star, ifl, geopos, attr, serr);
 
 	array_init(return_value);
@@ -3393,7 +3528,7 @@ PHP_FUNCTION(swe_lun_occult_when_loc)
 	long backward, ipl, ifl;
 	int rc;
 	size_t arg_len, s_len;
-	double tjd_start, geopos[3], tret[10], attr[11];
+	double tjd_start, geopos[3], tret[10], attr[20];
 	char serr[AS_MAXCH], star[MAX_FIXSTAR_NAME + 1], *starname = NULL; 
 	int i;
 	zval tret_arr, attr_arr;
@@ -3408,8 +3543,7 @@ PHP_FUNCTION(swe_lun_occult_when_loc)
 		return;
 	}
     if (starname != NULL && s_len > 0 ) {
-	    if (s_len > MAX_FIXSTAR_NAME) starname[MAX_FIXSTAR_NAME] ='\0';
-		strcpy(star, starname);
+		snprintf(star, sizeof(star), "%s", starname);
 	}
 	rc = swe_lun_occult_when_loc(tjd_start, ipl, star, ifl, geopos,
 			tret, attr, backward, serr);
@@ -3569,8 +3703,7 @@ PHP_FUNCTION(swe_lun_occult_when_glob)
 		return;
 	}
     if (starname != NULL && s_len > 0) {
-	    if (s_len > MAX_FIXSTAR_NAME) starname[MAX_FIXSTAR_NAME] ='\0';
-		strcpy(star, starname);
+		snprintf(star, sizeof(star), "%s", starname);
 	}
 	rc = swe_lun_occult_when_glob(tjd_start, ipl, star, ifl, ifltype, tret, backward, serr);
 	array_init(return_value);
@@ -3999,50 +4132,45 @@ PHP_FUNCTION(swe_refrac)
 
 =head1 function swe_refrac_extended(inalt, geoalt, atpress, attemp, lapse_rate, calc_flag)
 
-Transforms apparent to true altitude and vice-versa.
-
-This function was created thanks to and with the help of the
-archaeoastronomer Victor Reijs.
-
-It is more correct and more skilled than the old function swe_refrac():
- - it allows correct calculation of refraction for altitudes above sea > 0,
-   where the ideal horizon and planets that are visible may have a 
-   negative height. (for swe_refrac(), negative apparent heights do not 
-   exist!)
- - it allows to manipulate the refraction constant
+Converts apparent altitude to true altitude or vice versa,
+accounting for atmospheric refraction and observer altitude.
 
 =head3 Parameters
 
-  double	inalt		altitude of object in degrees 
-  double	geoalt      altitude of observer above sea level in meters 
-  double	atpress		atmospheric pressure (hectopascal)
-  double	attemp		atmospheric temperature °C
-  double	lapse_rate  (dT/dh) [deg K/m]
-  int       calc_flag   either SE_APP_TO_TRUE or  SE_TRUE_TO_APP
+    float    inalt       Input altitude in degrees.
+    float    geoalt      Observer altitude above sea level in metres.
+    float    atpress     Atmospheric pressure in hPa.
+    float    attemp      Atmospheric temperature in degrees Celsius.
+    float    lapse_rate  Temperature lapse rate in K/m.
+    int      calc_flag   SE_APP_TO_TRUE or SE_TRUE_TO_APP.
 
-=head3 return array
+=head3 Return array
 
-  ['rc']	int return code
-  [0..3]	 array of 4 doubles: 
-	[0] true altitude, if possible; otherwise input value
-	[1] apparent altitude, if possible; otherwise input value
-	[2] refraction
-	[3] dip of the horizon
+    ['rc']         int      Legacy integer conversion of the returned altitude.
+    ['retflag']    float    Full-precision altitude returned by the C function.
+    [0]            float    True altitude.
+    [1]            float    Apparent altitude.
+    [2]            float    Refraction.
+    [3]            float    Dip of the horizon.
 
+The legacy rc field is retained for PHP API compatibility.
+It is not an astronomical success or error flag.
 
 =head3 C declaration
 
-  double swe_refrac_extended(double inalt, double geoalt, double atpress, double attemp, double lapse_rate, int32 calc_flag, double *dret)
+    double swe_refrac_extended(double inalt, double geoalt,
+        double atpress, double attemp, double lapse_rate,
+        int32 calc_flag, double *dret);
 
 =cut
  }}} */
 PHP_FUNCTION(swe_refrac_extended)
 {
 	size_t arg_len;
-	int rc, i;
+	int i;
 	long calc_flag;
-	double inalt, geoalt, atpress, lapse_rate, attemp;
-	double dret[4];
+	double rc, inalt, geoalt, atpress, lapse_rate, attemp;
+	double dret[20] = {0};
 
 	if(ZEND_NUM_ARGS() != 6) WRONG_PARAM_COUNT;
 
@@ -4054,10 +4182,47 @@ PHP_FUNCTION(swe_refrac_extended)
 
 	
 	array_init(return_value);
-	add_assoc_long(return_value, "rc", rc);
+	add_assoc_long(return_value, "rc", (zend_long)rc);
 	for(i = 0; i < 4; i++)
 		add_index_double(return_value, i, dret[i]);
 	add_assoc_double(return_value, "retflag", rc);
+}
+
+/* {{{ pod
+=pod
+
+=head1 function swe_set_lapse_rate(lapse_rate)
+
+Sets the atmospheric temperature lapse rate for refraction
+calculations in the calling thread.
+
+The default value is 0.0065 K/m.
+
+=head3 Parameters
+
+    double    lapse_rate    Temperature lapse rate in K/m.
+
+=head3 Return value
+
+    void
+
+=head3 C declaration
+
+    void swe_set_lapse_rate(double lapse_rate);
+
+=cut
+}}} */
+PHP_FUNCTION(swe_set_lapse_rate)
+{
+	double lapse_rate;
+
+	ZEND_PARSE_PARAMETERS_START(1, 1)
+		Z_PARAM_DOUBLE(lapse_rate)
+	ZEND_PARSE_PARAMETERS_END();
+
+	swe_set_lapse_rate(lapse_rate);
+
+	RETURN_NULL();
 }
 
 /* {{{ pod
@@ -4127,8 +4292,9 @@ PHP_FUNCTION(swe_heliacal_ut)
 {
 	size_t arg_len;
 	int rc;
-	double tjdstart, dgeo[3], datm[4], dobs[6], dret[3];
-	char serr[AS_MAXCH], *objectname = NULL; 
+	double tjdstart, dgeo[3], datm[4], dobs[6], dret[50] = {0};
+	char serr[AS_MAXCH], *objectname = NULL;
+	char object[AS_MAXCH];
 	int i;
 	size_t olen;
 	long event_type, helflag;
@@ -4138,10 +4304,18 @@ PHP_FUNCTION(swe_heliacal_ut)
 			&tjdstart, &dgeo[0], &dgeo[1], &dgeo[2], &datm[0], &datm[1], &datm[2], &datm[3],  &dobs[0], &dobs[1], &dobs[2], &dobs[3], &dobs[4], &dobs[5],  &objectname, &olen, &event_type, &helflag,  &arg_len) == FAILURE) {
 		return;
 	}
-	rc = swe_heliacal_ut(tjdstart, dgeo, datm, dobs, objectname, event_type, helflag, dret, serr);
+	if (olen >= sizeof(object)) {
+	    array_init(return_value);
+	    add_assoc_long(return_value, "rc", ERR);
+	    add_assoc_string(return_value, "serr", "Object name is too long");
+	    return;
+	}
+	memcpy(object, objectname, olen + 1);
+
+	rc = swe_heliacal_ut(tjdstart, dgeo, datm, dobs, object, event_type, helflag, dret, serr);
 	array_init(return_value);
 	add_assoc_long(return_value, "rc", rc);
-	if (rc == ERR) {
+	if (rc < 0) {
 		add_assoc_string(return_value, "serr", serr);			
 	} else {
 		for(i = 0; i < 3 ; i++)
@@ -4178,8 +4352,9 @@ PHP_FUNCTION(swe_heliacal_pheno_ut)
 {
 	size_t arg_len;
 	int rc;
-	double tjdstart, dgeo[3], datm[4], dobs[6], darr[50];
-	char serr[AS_MAXCH], *objectname = NULL; 
+	double tjdstart, dgeo[3], datm[4], dobs[6], darr[50] = {0};
+	char serr[AS_MAXCH], *objectname = NULL;
+	char object[AS_MAXCH];
 	int i;
 	size_t olen;
 	long event_type, helflag;
@@ -4189,10 +4364,18 @@ PHP_FUNCTION(swe_heliacal_pheno_ut)
 			&tjdstart, &dgeo[0], &dgeo[1], &dgeo[2], &datm[0], &datm[1], &datm[2], &datm[3],  &dobs[0], &dobs[1], &dobs[2], &dobs[3], &dobs[4], &dobs[5],  &objectname, &olen, &event_type, &helflag,  &arg_len) == FAILURE) {
 		return;
 	}
-	rc = swe_heliacal_pheno_ut(tjdstart, dgeo, datm, dobs, objectname, event_type, helflag, darr, serr);
+	if (olen >= sizeof(object)) {
+	    array_init(return_value);
+	    add_assoc_long(return_value, "rc", ERR);
+	    add_assoc_string(return_value, "serr", "Object name is too long");
+	    return;
+	}
+	memcpy(object, objectname, olen + 1);
+
+	rc = swe_heliacal_pheno_ut(tjdstart, dgeo, datm, dobs, object, event_type, helflag, darr, serr);
 	array_init(return_value);
 	add_assoc_long(return_value, "rc", rc);
-	if (rc == ERR) {
+	if (rc < 0) {
 		add_assoc_string(return_value, "serr", serr);			
 	} else {
 		for(i = 0; i <= 29 ; i++)
@@ -4234,8 +4417,9 @@ PHP_FUNCTION(swe_vis_limit_mag)
 {
 	size_t arg_len;
 	int rc;
-	double tjdstart, dgeo[3], datm[4], dobs[6], darr[8];
-	char serr[AS_MAXCH], *objectname = NULL; 
+	double tjdstart, dgeo[3], datm[4], dobs[6], darr[8] = {0};
+	char serr[AS_MAXCH], *objectname = NULL;
+	char object[AS_MAXCH];
 	int i;
 	size_t olen;
 	long helflag;
@@ -4245,7 +4429,15 @@ PHP_FUNCTION(swe_vis_limit_mag)
 			&tjdstart, &dgeo[0], &dgeo[1], &dgeo[2], &datm[0], &datm[1], &datm[2], &datm[3],  &dobs[0], &dobs[1], &dobs[2], &dobs[3], &dobs[4], &dobs[5],  &objectname, &olen, &helflag,  &arg_len) == FAILURE) {
 		return;
 	}
-	rc = swe_vis_limit_mag(tjdstart, dgeo, datm, dobs, objectname, helflag, darr, serr);
+	if (olen >= sizeof(object)) {
+	    array_init(return_value);
+	    add_assoc_long(return_value, "rc", ERR);
+	    add_assoc_string(return_value, "serr", "Object name is too long");
+	    return;
+	}
+	memcpy(object, objectname, olen + 1);
+
+	rc = swe_vis_limit_mag(tjdstart, dgeo, datm, dobs, object, helflag, darr, serr);
 	array_init(return_value);
 	add_assoc_long(return_value, "rc", rc);
 	if (rc == ERR) {
@@ -4293,7 +4485,7 @@ PHP_FUNCTION(swe_azalt)
 {
 	size_t arg_len;
 	long calc_flag;
-	double tjd_ut, geopos[3], atpress, attemp, xin[2], xaz[3];
+	double tjd_ut, geopos[3], atpress, attemp, xin[3] = {0}, xaz[3];
 	int i;
 
 	if(ZEND_NUM_ARGS() != 9) WRONG_PARAM_COUNT;
@@ -4377,7 +4569,7 @@ rise, set, and meridian transits of sun, moon, planets, and stars
 
   double        tjd_ut      
   int           ipl	        planet number
-  string        starname	(used instead of planet if not null or empty)
+  string|null    starname    Optional star name; null or empty uses ipl.
   int           epheflag
   int           rsmi        flag combination, defines what is computed
   double		geolon		longitude
@@ -4386,15 +4578,20 @@ rise, set, and meridian transits of sun, moon, planets, and stars
   double		atpress		atmospheric pressure
   double		attemp		atmospheric temperature
 
-=head3 return array
+=head3 Return array
 
-  [0..9]			array of 10 doubles
-  ['star']	        string, present only if starname was used in call parameters
-  ['rc']			int	return flag, < 0 in case of error
-  
-  in case of error
-  ['rc']			int	< 0 in case of error
-  ['serr']			string
+    ['rc']      int      Native return code.
+
+On success:
+
+    ['tret']    array    Event times, with the principal event at index 0.
+    ['star']    string   Returned star name, if applicable.
+
+On error (rc < 0):
+
+    ['serr']    string   Error message.
+
+A negative return code indicates that no valid event time is available.
 
 =head3 C declaration
 
@@ -4407,7 +4604,7 @@ PHP_FUNCTION(swe_rise_trans)
 	size_t arg_len, s_len;
 	int rc;
 	long ipl, epheflag, rsmi;
-	double tjd_ut, geopos[3], tret[10], atpress, attemp;
+	double tjd_ut, geopos[3], tret[10] = {0}, atpress, attemp;
 	char serr[AS_MAXCH], *starname = NULL; 
 	char star[MAX_FIXSTAR_NAME + 1];
 	int i;
@@ -4417,17 +4614,16 @@ PHP_FUNCTION(swe_rise_trans)
 
 	if(ZEND_NUM_ARGS() != 10) WRONG_PARAM_COUNT;
 
-	if (zend_parse_parameters(ZEND_NUM_ARGS(), "dlsllddddd",
+		if (zend_parse_parameters(ZEND_NUM_ARGS(), "dls!llddddd",
 			&tjd_ut, &ipl, &starname, &s_len, &epheflag, &rsmi,
 			&(geopos[0]), &(geopos[1]), &(geopos[2]),
-			&atpress, &attemp, 
+			&atpress, &attemp,
 			&arg_len) == FAILURE) {
 		return;
 	}
 
     if (starname != NULL && s_len > 0) {
-	    if (s_len > MAX_FIXSTAR_NAME) starname[MAX_FIXSTAR_NAME] ='\0';
-		strcpy(star, starname);
+		snprintf(star, sizeof(star), "%s", starname);
 	}
 	rc = swe_rise_trans(tjd_ut, ipl, star, epheflag, rsmi,
 			&(geopos[0]), atpress, attemp, tret, serr);
@@ -4435,7 +4631,7 @@ PHP_FUNCTION(swe_rise_trans)
 	array_init(return_value);
 	add_assoc_long(return_value, "rc", rc);
 
-	if (rc == ERR)
+	if (rc < 0)
 	{
 		add_assoc_string(return_value, "serr", serr);			
 	}
@@ -4461,7 +4657,7 @@ rise, set, and meridian transits of sun, moon, planets, and stars
 
   double        tjd_ut      
   int           ipl	        planet number
-  string        starname	(used instead of planet if not null or empty)
+  string|null    starname    Optional star name; null or empty uses ipl.
   int           epheflag
   int           rsmi        flag combination, defines what is computed
   double		geolon		longitude
@@ -4471,15 +4667,20 @@ rise, set, and meridian transits of sun, moon, planets, and stars
   double		attemp		atmospheric temperature
   double		horhgt		height of horizon
 
-=head3 return array
+=head3 Return array
 
-  [0..9]			array of 10 doubles
-  ['star']	        string, present only if starname was used in call parameters
-  ['rc']			int	return flag, < 0 in case of error
-  
-  in case of error
-  ['rc']			int	< 0 in case of error
-  ['serr']			string
+    ['rc']      int      Native return code.
+
+On success:
+
+    ['tret']    array    Event times, with the principal event at index 0.
+    ['star']    string   Returned star name, if applicable.
+
+On error (rc < 0):
+
+    ['serr']    string   Error message.
+
+A negative return code indicates that no valid event time is available.
 
 =head3 C declaration
 
@@ -4492,7 +4693,7 @@ PHP_FUNCTION(swe_rise_trans_true_hor)
 	size_t arg_len, s_len;
 	int rc;
 	long ipl, epheflag, rsmi;
-	double tjd_ut, geopos[3], tret[10], atpress, attemp, horhgt;
+	double tjd_ut, geopos[3], tret[10] = {0}, atpress, attemp, horhgt;
 	char serr[AS_MAXCH], *starname = NULL; 
 	char star[MAX_FIXSTAR_NAME + 1];
 	int i;
@@ -4502,7 +4703,7 @@ PHP_FUNCTION(swe_rise_trans_true_hor)
 
 	if(ZEND_NUM_ARGS() != 11) WRONG_PARAM_COUNT;
 
-	if (zend_parse_parameters(ZEND_NUM_ARGS(), "dlslldddddd",
+	if (zend_parse_parameters(ZEND_NUM_ARGS(), "dls!lldddddd",
 			&tjd_ut, &ipl, &starname, &s_len, &epheflag, &rsmi,
 			&geopos[0], &geopos[1], &geopos[2],
 			&atpress, &attemp, &horhgt,
@@ -4510,8 +4711,7 @@ PHP_FUNCTION(swe_rise_trans_true_hor)
 		return;
 	}
     if (starname != NULL && s_len > 0) {
-	    if (s_len > MAX_FIXSTAR_NAME) starname[MAX_FIXSTAR_NAME] ='\0';
-		strcpy(star, starname);
+		snprintf(star, sizeof(star), "%s", starname);
 	}
 	rc = swe_rise_trans_true_hor(tjd_ut, ipl, star, epheflag, rsmi,
 			geopos, atpress, attemp, horhgt, tret, serr);
@@ -4519,7 +4719,7 @@ PHP_FUNCTION(swe_rise_trans_true_hor)
 	array_init(return_value);
 	add_assoc_long(return_value, "rc", rc);
 
-	if (rc == ERR)
+	if (rc < 0)
 	{
 		add_assoc_string(return_value, "serr", serr);			
 	}
@@ -5066,6 +5266,40 @@ PHP_FUNCTION(swe_sidtime0)
 		return;
 	}
 	RETURN_DOUBLE(swe_sidtime0(tjd_ut, eps, nut));
+}
+
+/* {{{ pod
+=pod
+
+=head1 function swe_set_interpolate_nut(do_interpolate)
+
+Enables or disables nutation interpolation.
+
+=head3 Parameters
+
+    bool    do_interpolate    Enable nutation interpolation.
+
+=head3 Return value
+
+    void
+
+=head3 C declaration
+
+    void swe_set_interpolate_nut(AS_BOOL do_interpolate);
+
+=cut
+}}} */
+PHP_FUNCTION(swe_set_interpolate_nut)
+{
+	zend_bool do_interpolate;
+
+	ZEND_PARSE_PARAMETERS_START(1, 1)
+		Z_PARAM_BOOL(do_interpolate)
+	ZEND_PARSE_PARAMETERS_END();
+
+	swe_set_interpolate_nut((AS_BOOL)do_interpolate);
+
+	RETURN_NULL();
 }
 
 /* {{{ pod
@@ -5877,6 +6111,8 @@ Centiseconds -> longitude or latitude string.
 
     string    Longitude/latitude value as string.
 
+An empty direction string returns null.
+
 =head3 C declaration
 
   char * swe_cs2lonlatstr(CSEC t, char pchar, char mchar, char *s);
@@ -5896,7 +6132,7 @@ PHP_FUNCTION(swe_cs2lonlatstr)
 		return;
 	}
 	if ((pchar_len < 1) || (mchar_len < 1))
-		return;
+		RETURN_NULL();
 
 	RETURN_STRING(swe_cs2lonlatstr((int)t, pchar[0], mchar[0], s));
 }

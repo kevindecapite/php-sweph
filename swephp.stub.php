@@ -7,127 +7,127 @@
  */
 
 /**
- * @param double $tjd_et
+ * @param float $tjd_et
  * @param int $ipl
  * @param int $iflag
  * @return array
  */
-function swe_calc(double $tjd_et, int $ipl, int $iflag): array {}
+function swe_calc(float $tjd_et, int $ipl, int $iflag): array {}
 
 /**
- * @param double $tjd_ut
+ * @param float $tjd_ut
  * @param int $ipl
  * @param int $iflag
  * @return array
  */
-function swe_calc_ut(double $tjd_et, int $ipl, int $iflag): array {}
+function swe_calc_ut(float $tjd_et, int $ipl, int $iflag): array {}
 
 /**
- * @param double $tjd_et
+ * @param float $tjd_et
  * @param int $ipl
  * @param int $iplctr
  * @param int $iflag
  * @return array
  */
-function swe_calc_pctr(double $tjd_et, int $ipl, int $iplctr, int $iflag): array {}
+function swe_calc_pctr(float $tjd_et, int $ipl, int $iplctr, int $iflag): array {}
 
 /**
- * @param double $x2cross
- * @param double $jd_et
+ * @param float $x2cross
+ * @param float $jd_et
  * @param int $iflag
  * @return array
  */
-function swe_solcross(double $x2cross, double $jd_et, int $iflag): array {}
+function swe_solcross(float $x2cross, float $jd_et, int $iflag): array {}
 
 /**
- * @param double $x2cross
- * @param double $jd_ut
+ * @param float $x2cross
+ * @param float $jd_ut
  * @param int $iflag
  * @return array
  */
-function swe_solcross_ut(double $x2cross, double $jd_ut, int $iflag): array {}
+function swe_solcross_ut(float $x2cross, float $jd_ut, int $iflag): array {}
 
 /**
- * @param double $x2cross
- * @param double $jd_et
+ * @param float $x2cross
+ * @param float $jd_et
  * @param int $iflag
  * @return array
  */
-function swe_mooncross(double $x2cross, double $jd_et, int $iflag): array {}
+function swe_mooncross(float $x2cross, float $jd_et, int $iflag): array {}
 
 /**
- * @param double $x2cross
- * @param double $jd_ut
+ * @param float $x2cross
+ * @param float $jd_ut
  * @param int $iflag
  * @return array
  */
-function swe_mooncross_ut(double $x2cross, double $jd_ut, int $iflag): array {}
+function swe_mooncross_ut(float $x2cross, float $jd_ut, int $iflag): array {}
 
 /**
- * @param double $jd_et
+ * @param float $jd_et
  * @param int $iflag
  * @return array
  */
-function swe_mooncross_node(double $jd_et, int $iflag): array {}
+function swe_mooncross_node(float $jd_et, int $iflag): array {}
 
 /**
- * @param double $jd_ut
+ * @param float $jd_ut
  * @param int $iflag
  * @return array
  */
-function swe_mooncross_node_ut(double $jd_ut, int $iflag): array {}
+function swe_mooncross_node_ut(float $jd_ut, int $iflag): array {}
 
 /**
  * @param int $ipl
- * @param double $x2cross
- * @param double $jd_et
+ * @param float $x2cross
+ * @param float $jd_et
  * @param int $iflag
  * @param int $dir
  * @return array
  */
-function swe_helio_cross(int $ipl, double $x2cross, double $jd_et, int $iflag, int $dir): array {}
+function swe_helio_cross(int $ipl, float $x2cross, float $jd_et, int $iflag, int $dir): array {}
 
 /**
  * @param int $ipl
- * @param double $x2cross
- * @param double $jd_ut
+ * @param float $x2cross
+ * @param float $jd_ut
  * @param int $iflag
  * @param int $dir
  * @return array
  */
-function swe_helio_cross_ut(int $ipl, double $x2cross, double $jd_ut, int $iflag, int $dir): array {}
+function swe_helio_cross_ut(int $ipl, float $x2cross, float $jd_ut, int $iflag, int $dir): array {}
 
 /**
  * @param string $star
- * @param double $tjd_et
+ * @param float $tjd_et
  * @param int $iflag
  * @return array
  */
-function swe_fixstar(string $star, double $tjd_et, int $iflag): array {}
+function swe_fixstar(string $star, float $tjd_et, int $iflag): array {}
 
 /**
  * @param string $star
- * @param double $tjd_et
+ * @param float $tjd_et
  * @param int $iflag
  * @return array
  */
-function swe_fixstar2(string $star, double $tjd_et, int $iflag): array {}
+function swe_fixstar2(string $star, float $tjd_et, int $iflag): array {}
 
 /**
  * @param string $star
- * @param double $tjd_ut
+ * @param float $tjd_ut
  * @param int $iflag
  * @return array
  */
-function swe_fixstar_ut(string $star, double $tjd_ut, int $iflag): array {}
+function swe_fixstar_ut(string $star, float $tjd_ut, int $iflag): array {}
 
 /**
  * @param string $star
- * @param double $tjd_ut
+ * @param float $tjd_ut
  * @param int $iflag
  * @return array
  */
-function swe_fixstar2_ut(string $star, double $tjd_ut, int $iflag): array {}
+function swe_fixstar2_ut(string $star, float $tjd_ut, int $iflag): array {}
 
 /**
  * @param string $star
@@ -142,21 +142,21 @@ function swe_fixstar_mag(string $star): array {}
 function swe_fixstar2_mag(string $star): array {}
 
 /**
- * @return null
+ * @return void
  */
-function swe_close() {}
+function swe_close(): void {}
 
 /**
  * @param string|null $path
- * @return null
+ * @return void
  */
-function swe_set_ephe_path(?string $path = null) {}
+function swe_set_ephe_path(?string $path = null): void {}
 
 /**
  * @param string $fname
- * @return null
+ * @return void
  */
-function swe_set_jpl_file(string $fname) {}
+function swe_set_jpl_file(string $fname): void {}
 
 /**
  * @param int $ipl
@@ -165,46 +165,46 @@ function swe_set_jpl_file(string $fname) {}
 function swe_get_planet_name(int $ipl): string {}
 
 /**
- * @param double $geolon
- * @param double $geolat
- * @param double $geoalt
- * @return null
+ * @param float $geolon
+ * @param float $geolat
+ * @param float $geoalt
+ * @return void
  */
-function swe_set_topo(double $geolon, double $geolat, double $geoalt) {}
+function swe_set_topo(float $geolon, float $geolat, float $geoalt): void {}
 
 /**
  * @param int $sid_mode
- * @param double $t0
- * @param double $ayan_t0
- * @return null
+ * @param float $t0
+ * @param float $ayan_t0
+ * @return void
  */
-function swe_set_sid_mode(int $sid_mode, double $t0, double $ayan_t0) {}
+function swe_set_sid_mode(int $sid_mode, float $t0, float $ayan_t0): void {}
 
 /**
- * @param double $tjd_et
- * @return double
+ * @param float $tjd_et
+ * @return float
  */
-function swe_get_ayanamsa(double $tjd_et): double {}
+function swe_get_ayanamsa(float $tjd_et): float {}
 
 /**
- * @param double $tjd_et
+ * @param float $tjd_et
  * @param int $iflag
  * @return array
  */
-function swe_get_ayanamsa_ex(double $tjd_et, int $iflag): array {}
+function swe_get_ayanamsa_ex(float $tjd_et, int $iflag): array {}
 
 /**
- * @param double $tjd_ut
- * @return double
+ * @param float $tjd_ut
+ * @return float
  */
-function swe_get_ayanamsa_ut(double $tjd_ut): double {}
+function swe_get_ayanamsa_ut(float $tjd_ut): float {}
 
 /**
- * @param double $tjd_ut
+ * @param float $tjd_ut
  * @param int $iflag
  * @return array
  */
-function swe_get_ayanamsa_ex_ut(double $tjd_ut, int $iflag): array {}
+function swe_get_ayanamsa_ex_ut(float $tjd_ut, int $iflag): array {}
 
 /**
  * @param int $isidmode
@@ -218,56 +218,61 @@ function swe_get_ayanamsa_name(int $isidmode): string {}
 function swe_version(): string {}
 
 /**
+ * @return int
+ */
+function swe_get_denum(): int {}
+
+/**
  * @return string
  */
 function swe_get_library_path(): string {}
 
 /**
  * @param int $ifno
- * @return string|null
+ * @return array|null
  */
-function swe_get_current_file_data(int $ifno): ?string {}
+function swe_get_current_file_data(int $ifno): ?array {}
 
 /**
  * @param int $year
  * @param int $month
  * @param int $day
- * @param double $hour
- * @param int $cal_flag
- * @return double|null
+ * @param float $hour
+ * @param string $cal_flag
+ * @return float|null
  */
-function swe_date_conversion(int $year, int $month, int $day, double $hour, int $cal_flag): ?double {}
+function swe_date_conversion(int $year, int $month, int $day, float $hour, string $cal_flag): ?float {}
 
 /**
  * @param int $year
  * @param int $month
  * @param int $day
- * @param double $hour
+ * @param float $hour
  * @param int|null $gregflag
- * @return double
+ * @return float
  */
-function swe_julday(int $year, int $month, int $day, double $hour, ?int $gregflag = null): double {}
+function swe_julday(int $year, int $month, int $day, float $hour, ?int $gregflag = 1): float {}
 
 /**
- * @param double $jd
+ * @param float $jd
  * @param int|null $gregflag
  * @return array
  */
-function swe_revjul(double $jd, ?int $gregflag = null): array {}
+function swe_revjul(float $jd, ?int $gregflag = 1): array {}
 
 /**
- * @param double $tjd_et
+ * @param float $tjd_et
  * @param int $gregflag
  * @return array
  */
-function swe_jdet_to_utc(double $tjd_et, int $gregflag): array {}
+function swe_jdet_to_utc(float $tjd_et, int $gregflag): array {}
 
 /**
- * @param double $tjd_ut
+ * @param float $tjd_ut
  * @param int $gregflag
  * @return array
  */
-function swe_jdut1_to_utc(double $tjd_ut, int $gregflag): array {}
+function swe_jdut1_to_utc(float $tjd_ut, int $gregflag): array {}
 
 /**
  * @param int $year
@@ -275,11 +280,11 @@ function swe_jdut1_to_utc(double $tjd_ut, int $gregflag): array {}
  * @param int $day
  * @param int $hour
  * @param int $min
- * @param double $dsec
+ * @param float $dsec
  * @param int $gregflag
  * @return array
  */
-function swe_utc_to_jd(int $year, int $month, int $day, int $hour, int $min, double $dsec, int $gregflag): array {}
+function swe_utc_to_jd(int $year, int $month, int $day, int $hour, int $min, float $dsec, int $gregflag): array {}
 
 /**
  * @param int $year
@@ -287,8 +292,8 @@ function swe_utc_to_jd(int $year, int $month, int $day, int $hour, int $min, dou
  * @param int $day
  * @param int $hour
  * @param int $min
- * @param double $dsec
- * @param double $d_timezone
+ * @param float $dsec
+ * @param float $d_timezone
  * @return array
  */
 function swe_utc_time_zone(
@@ -297,184 +302,184 @@ function swe_utc_time_zone(
     int $day,
     int $hour,
     int $min,
-    double $dsec,
-    double $d_timezone
+    float $dsec,
+    float $d_timezone
 ): array {}
 
 /**
- * @param double $tjd_ut
- * @param double $geolat
- * @param double $geolon
+ * @param float $tjd_ut
+ * @param float $geolat
+ * @param float $geolon
  * @param string $hsys
- * @return array
+ * @return array|null
  */
-function swe_houses(double $tjd_ut, double $geolat, double $geolon, string $hsys): array {}
+function swe_houses(float $tjd_ut, float $geolat, float $geolon, string $hsys): ?array {}
 
 /**
- * @param double $tjd_ut
+ * @param float $tjd_ut
  * @param int $iflag
- * @param double $geolat
- * @param double $geolon
+ * @param float $geolat
+ * @param float $geolon
  * @param string $hsys
- * @return array
+ * @return array|null
  */
-function swe_houses_ex(double $tjd_ut, int $iflag, double $geolat, double $geolon, string $hsys): array {}
+function swe_houses_ex(float $tjd_ut, int $iflag, float $geolat, float $geolon, string $hsys): ?array {}
 
 /**
- * @param double $tjd_ut
+ * @param float $tjd_ut
  * @param int $iflag
- * @param double $geolat
- * @param double $geolon
+ * @param float $geolat
+ * @param float $geolon
  * @param string $hsys
- * @return array
+ * @return array|null
  */
-function swe_houses_ex2(double $tjd_ut, int $iflag, double $geolat, double $geolon, string $hsys): array {}
+function swe_houses_ex2(float $tjd_ut, int $iflag, float $geolat, float $geolon, string $hsys): ?array {}
 
 /**
- * @param double $armc
- * @param double $geolat
- * @param double $eps
+ * @param float $armc
+ * @param float $geolat
+ * @param float $eps
  * @param string $hsys
- * @return array
+ * @return array|null
  */
-function swe_houses_armc(double $armc, double $geolat, double $eps, string $hsys): array {}
+function swe_houses_armc(float $armc, float $geolat, float $eps, string $hsys): ?array {}
 
 /**
- * @param double $armc
- * @param double $geolat
- * @param double $eps
+ * @param float $armc
+ * @param float $geolat
+ * @param float $eps
  * @param string $hsys
- * @return array
+ * @return array|null
  */
-function swe_houses_armc_ex2(double $armc, double $geolat, double $eps, string $hsys): array {}
+function swe_houses_armc_ex2(float $armc, float $geolat, float $eps, string $hsys): ?array {}
 
 /**
- * @param double $armc
- * @param double $geolat
- * @param double $eps
+ * @param float $armc
+ * @param float $geolat
+ * @param float $eps
  * @param string $hsys
- * @param double $xpin0
- * @param double $xpin1
- * @return double|string
+ * @param float $xpin0
+ * @param float $xpin1
+ * @return float|string|null
  */
 function swe_house_pos(
-    double $armc,
-    double $geolat,
-    double $eps,
+    float $armc,
+    float $geolat,
+    float $eps,
     string $hsys,
-    double $xpin0,
-    double $xpin1
-): double|string {}
+    float $xpin0,
+    float $xpin1
+): float|string|null {}
 
 /**
  * @param string $hsys
- * @return string
+ * @return string|null
  */
-function swe_house_name(string $hsys): string {}
+function swe_house_name(string $hsys): ?string {}
 
 /**
- * @param double $tjd_ut
+ * @param float $tjd_ut
  * @param int $ipl
  * @param string $starname
  * @param int $iflag
  * @param int $imeth
- * @param double $geolon
- * @param double $geolat
- * @param double $geoalt
- * @param double $atpress
- * @param double $attemp
+ * @param float $geolon
+ * @param float $geolat
+ * @param float $geoalt
+ * @param float $atpress
+ * @param float $attemp
  * @return array
  */
 function swe_gauquelin_sector(
-    double $tjd_ut,
+    float $tjd_ut,
     int $ipl,
     string $starname,
     int $iflag,
     int $imeth,
-    double $geolon,
-    double $geolat,
-    double $geoalt,
-    double $atpress,
-    double $attemp
+    float $geolon,
+    float $geolat,
+    float $geoalt,
+    float $atpress,
+    float $attemp
 ): array {}
 
 /**
- * @param double $tjd_ut
+ * @param float $tjd_ut
  * @param int $iflag
  * @return array
  */
-function swe_sol_eclipse_where(double $tjd_ut, int $iflag): array {}
+function swe_sol_eclipse_where(float $tjd_ut, int $iflag): array {}
 
 /**
- * @param double $tjd_ut
+ * @param float $tjd_ut
  * @param int $ipl
  * @param string $star
  * @param int $iflag
  * @return array
  */
-function swe_lun_occult_where(double $tjd_ut, int $ipl, string $star, int $iflag): array {}
+function swe_lun_occult_where(float $tjd_ut, int $ipl, string $star, int $iflag): array {}
 
 /**
- * @param double $tjd_ut
+ * @param float $tjd_ut
  * @param int $iflag
- * @param double $geolng
- * @param double $geolat
- * @param double $geoalt
+ * @param float $geolng
+ * @param float $geolat
+ * @param float $geoalt
  * @return array
  */
-function swe_sol_eclipse_how(double $tjd_ut, int $iflag, double $geolng, double $geolat, double $geoalt): array {}
+function swe_sol_eclipse_how(float $tjd_ut, int $iflag, float $geolng, float $geolat, float $geoalt): array {}
 
 /**
- * @param double $tjd_start
+ * @param float $tjd_start
  * @param int $iflag
- * @param double $geolng
- * @param double $geolat
- * @param double $geoalt
+ * @param float $geolng
+ * @param float $geolat
+ * @param float $geoalt
  * @param int $backw
  * @return array
  */
 function swe_sol_eclipse_when_loc(
-    double $tjd_start,
+    float $tjd_start,
     int $iflag,
-    double $geolng,
-    double $geolat,
-    double $geoalt,
+    float $geolng,
+    float $geolat,
+    float $geoalt,
     int $backw
 ): array {}
 
 /**
- * @param double $tjd_ut
+ * @param float $tjd_ut
  * @param int $ipl
  * @param string $star
  * @param int $iflag
- * @param double $geolng
- * @param double $geolat
- * @param double $geoalt
+ * @param float $geolng
+ * @param float $geolat
+ * @param float $geoalt
  * @param int $backw
  * @return array
  */
 function swe_lun_occult_when_loc(
-    double $tjd_ut,
+    float $tjd_ut,
     int $ipl,
     string $star,
     int $iflag,
-    double $geolng,
-    double $geolat,
-    double $geoalt,
+    float $geolng,
+    float $geolat,
+    float $geoalt,
     int $backw
 ): array {}
 
 /**
- * @param double $tjd_start
+ * @param float $tjd_start
  * @param int $iflag
  * @param int $ifltype
  * @param int $backw
  * @return array
  */
-function swe_sol_eclipse_when_glob(double $tjd_start, int $iflag, int $ifltype, int $backw): array {}
+function swe_sol_eclipse_when_glob(float $tjd_start, int $iflag, int $ifltype, int $backw): array {}
 
 /**
- * @param double $tjd_ut
+ * @param float $tjd_ut
  * @param int $ipl
  * @param string $star
  * @param int $iflag
@@ -483,7 +488,7 @@ function swe_sol_eclipse_when_glob(double $tjd_start, int $iflag, int $ifltype, 
  * @return array
  */
 function swe_lun_occult_when_glob(
-    double $tjd_ut,
+    float $tjd_ut,
     int $ipl,
     string $star,
     int $iflag,
@@ -492,367 +497,373 @@ function swe_lun_occult_when_glob(
 : array {}
 
 /**
- * @param double $tjd_ut
+ * @param float $tjd_ut
  * @param int $iflag
- * @param double $geolng
- * @param double $geolat
- * @param double $geoalt
+ * @param float $geolng
+ * @param float $geolat
+ * @param float $geoalt
  * @return array
  */
-function swe_lun_eclipse_how(double $tjd_ut, int $iflag, double $geolng, double $geolat, double $geoalt): array {}
+function swe_lun_eclipse_how(float $tjd_ut, int $iflag, float $geolng, float $geolat, float $geoalt): array {}
 
 /**
- * @param double $tjd_ut
+ * @param float $tjd_ut
  * @param int $iflag
  * @param int $ifltype
  * @param int $backw
  * @return array
  */
-function swe_lun_eclipse_when(double $tjd_ut, int $iflag, int $ifltype, int $backw): array {}
+function swe_lun_eclipse_when(float $tjd_ut, int $iflag, int $ifltype, int $backw): array {}
 
 /**
- * @param double $tjd_start
+ * @param float $tjd_start
  * @param int $iflag
- * @param double $geolng
- * @param double $geolat
- * @param double $geoalt
+ * @param float $geolng
+ * @param float $geolat
+ * @param float $geoalt
  * @param int $backw
  * @return array
  */
 function swe_lun_eclipse_when_loc(
-    double $tjd_start,
+    float $tjd_start,
     int $iflag,
-    double $geolng,
-    double $geolat,
-    double $geoalt,
+    float $geolng,
+    float $geolat,
+    float $geoalt,
     int $backw
 ): array {}
 
 /**
- * @param double $tjd_et
+ * @param float $tjd_et
  * @param int $ipl
  * @param int $iflag
  * @return array
  */
-function swe_pheno(double $tjd_et, int $ipl, int $iflag): array {}
+function swe_pheno(float $tjd_et, int $ipl, int $iflag): array {}
 
 /**
- * @param double $tjd_ut
+ * @param float $tjd_ut
  * @param int $ipl
  * @param int $iflag
  * @return array
  */
-function swe_pheno_ut(double $tjd_ut, int $ipl, int $iflag): array {}
+function swe_pheno_ut(float $tjd_ut, int $ipl, int $iflag): array {}
 
 /**
- * @param double $inalt
- * @param double $atpress
- * @param double $attemp
+ * @param float $inalt
+ * @param float $atpress
+ * @param float $attemp
  * @param int $calc_flag
- * @return double
+ * @return float
  */
-function swe_refrac(double $inalt, double $atpress, double $attemp, int $calc_flag): double {}
+function swe_refrac(float $inalt, float $atpress, float $attemp, int $calc_flag): float {}
 
 /**
- * @param double $inalt
- * @param double $geoalt
- * @param double $atpress
- * @param double $attemp
- * @param double $lapse_rate
+ * @param float $inalt
+ * @param float $geoalt
+ * @param float $atpress
+ * @param float $attemp
+ * @param float $lapse_rate
  * @param int $calc_flag
  * @return array
  */
 function swe_refrac_extended(
-    double $inalt,
-    double $geoalt,
-    double $atpress,
-    double $attemp,
-    double $lapse_rate,
+    float $inalt,
+    float $geoalt,
+    float $atpress,
+    float $attemp,
+    float $lapse_rate,
     int $calc_flag
 ): array {}
 
 /**
- * @param double $tjdstart
- * @param double $geolon
- * @param double $geolat
- * @param double $geoalt
- * @param double $atpress
- * @param double $attemp
- * @param double $athum
- * @param double $atuom
- * @param double $oage
- * @param double $oeyes
- * @param double $omono
- * @param double $ozoom
- * @param double $odia
- * @param double $otrans
+ * @param float $lapse_rate Temperature lapse rate in K/m.
+ * @return void
+ */
+function swe_set_lapse_rate(float $lapse_rate): void {}
+
+/**
+ * @param float $tjdstart
+ * @param float $geolon
+ * @param float $geolat
+ * @param float $geoalt
+ * @param float $atpress
+ * @param float $attemp
+ * @param float $athum
+ * @param float $atuom
+ * @param float $oage
+ * @param float $oeyes
+ * @param float $omono
+ * @param float $ozoom
+ * @param float $odia
+ * @param float $otrans
  * @param string $objectname
  * @param int $event_type
  * @param int $helflag
  * @return array
  */
 function swe_heliacal_ut(
-    double $tjdstart,
-    double $geolon,
-    double $geolat,
-    double $geoalt,
-    double $atpress,
-    double $attemp,
-    double $athum,
-    double $atuom,
-    double $oage,
-    double $oeyes,
-    double $omono,
-    double $ozoom,
-    double $odia,
-    double $otrans,
+    float $tjdstart,
+    float $geolon,
+    float $geolat,
+    float $geoalt,
+    float $atpress,
+    float $attemp,
+    float $athum,
+    float $atuom,
+    float $oage,
+    float $oeyes,
+    float $omono,
+    float $ozoom,
+    float $odia,
+    float $otrans,
     string $objectname,
     int $event_type,
     int $helflag
 ): array {}
 
 /**
- * @param double $tjdstart
- * @param double $geolon
- * @param double $geolat
- * @param double $geoalt
- * @param double $atpress
- * @param double $attemp
- * @param double $athum
- * @param double $atuom
- * @param double $oage
- * @param double $oeyes
- * @param double $omono
- * @param double $ozoom
- * @param double $odia
- * @param double $otrans
+ * @param float $tjdstart
+ * @param float $geolon
+ * @param float $geolat
+ * @param float $geoalt
+ * @param float $atpress
+ * @param float $attemp
+ * @param float $athum
+ * @param float $atuom
+ * @param float $oage
+ * @param float $oeyes
+ * @param float $omono
+ * @param float $ozoom
+ * @param float $odia
+ * @param float $otrans
  * @param string $objectname
  * @param int $event_type
  * @param int $helflag
  * @return array
  */
 function swe_heliacal_pheno_ut(
-    double $tjdstart,
-    double $geolon,
-    double $geolat,
-    double $geoalt,
-    double $atpress,
-    double $attemp,
-    double $athum,
-    double $atuom,
-    double $oage,
-    double $oeyes,
-    double $omono,
-    double $ozoom,
-    double $odia,
-    double $otrans,
+    float $tjdstart,
+    float $geolon,
+    float $geolat,
+    float $geoalt,
+    float $atpress,
+    float $attemp,
+    float $athum,
+    float $atuom,
+    float $oage,
+    float $oeyes,
+    float $omono,
+    float $ozoom,
+    float $odia,
+    float $otrans,
     string $objectname,
     int $event_type,
     int $helflag
 ): array {}
 
 /**
- * @param double $tjdstart
- * @param double $geolon
- * @param double $geolat
- * @param double $geoalt
- * @param double $atpress
- * @param double $attemp
- * @param double $athum
- * @param double $atuom
- * @param double $oage
- * @param double $oeyes
- * @param double $omono
- * @param double $ozoom
- * @param double $odia
- * @param double $otrans
+ * @param float $tjdstart
+ * @param float $geolon
+ * @param float $geolat
+ * @param float $geoalt
+ * @param float $atpress
+ * @param float $attemp
+ * @param float $athum
+ * @param float $atuom
+ * @param float $oage
+ * @param float $oeyes
+ * @param float $omono
+ * @param float $ozoom
+ * @param float $odia
+ * @param float $otrans
  * @param string $objectname
  * @param int $helflag
  * @return array
  */
 function swe_vis_limit_mag(
-    double $tjdstart,
-    double $geolon,
-    double $geolat,
-    double $geoalt,
-    double $atpress,
-    double $attemp,
-    double $athum,
-    double $atuom,
-    double $oage,
-    double $oeyes,
-    double $omono,
-    double $ozoom,
-    double $odia,
-    double $otrans,
+    float $tjdstart,
+    float $geolon,
+    float $geolat,
+    float $geoalt,
+    float $atpress,
+    float $attemp,
+    float $athum,
+    float $atuom,
+    float $oage,
+    float $oeyes,
+    float $omono,
+    float $ozoom,
+    float $odia,
+    float $otrans,
     string $objectname,
     int $helflag
 ): array {}
 
 /**
- * @param double $tjd_ut
+ * @param float $tjd_ut
  * @param int $calc_flag
- * @param double $geolon
- * @param double $geolat
- * @param double $geoalt
- * @param double $atpress
- * @param double $attemp
- * @param double $xin0
- * @param double $xin1
+ * @param float $geolon
+ * @param float $geolat
+ * @param float $geoalt
+ * @param float $atpress
+ * @param float $attemp
+ * @param float $xin0
+ * @param float $xin1
  * @return array
  */
 function swe_azalt(
-    double $tjd_ut,
+    float $tjd_ut,
     int $calc_flag,
-    double $geolon,
-    double $geolat,
-    double $geoalt,
-    double $atpress,
-    double $attemp,
-    double $xin0,
-    double $xin1
+    float $geolon,
+    float $geolat,
+    float $geoalt,
+    float $atpress,
+    float $attemp,
+    float $xin0,
+    float $xin1
 ): array {}
 
 /**
- * @param double $tjd_ut
+ * @param float $tjd_ut
  * @param int $calc_flag
- * @param double $lng
- * @param double $lat
- * @param double $alt
- * @param double $xin0
- * @param double $xin1
+ * @param float $lng
+ * @param float $lat
+ * @param float $alt
+ * @param float $xin0
+ * @param float $xin1
  * @return array
  */
 function swe_azalt_rev(
-    double $tjd_ut,
+    float $tjd_ut,
     int $calc_flag,
-    double $lng,
-    double $lat,
-    double $alt,
-    double $xin0,
-    double $xin1
+    float $lng,
+    float $lat,
+    float $alt,
+    float $xin0,
+    float $xin1
 ): array {}
 
 /**
- * @param double $tjd_ut
+ * @param float $tjd_ut
  * @param int $ipl
  * @param string|null $starname
  * @param int $epheflag
  * @param int $rsmi
- * @param double $geolon
- * @param double $geolat
- * @param double $geoalt
- * @param double $atpress
- * @param double $attemp
+ * @param float $geolon
+ * @param float $geolat
+ * @param float $geoalt
+ * @param float $atpress
+ * @param float $attemp
  * @return array
  */
 function swe_rise_trans(
-    double $tjd_ut,
+    float $tjd_ut,
     int $ipl,
     ?string $starname = null,
     int $epheflag,
     int $rsmi,
-    double $geolon,
-    double $geolat,
-    double $geoalt,
-    double $atpress,
-    double $attemp
+    float $geolon,
+    float $geolat,
+    float $geoalt,
+    float $atpress,
+    float $attemp
 ): array {}
 
 /**
- * @param double $tjd_ut
+ * @param float $tjd_ut
  * @param int $ipl
  * @param string|null $starname
  * @param int $epheflag
  * @param int $rsmi
- * @param double $geolon
- * @param double $geolat
- * @param double $geoalt
- * @param double $atpress
- * @param double $attemp
- * @param double $horhgt
+ * @param float $geolon
+ * @param float $geolat
+ * @param float $geoalt
+ * @param float $atpress
+ * @param float $attemp
+ * @param float $horhgt
  * @return array
  */
 function swe_rise_trans_true_hor(
-    double $tjd_ut,
+    float $tjd_ut,
     int $ipl,
     ?string $starname = null,
     int $epheflag,
     int $rsmi,
-    double $geolon,
-    double $geolat,
-    double $geoalt,
-    double $atpress,
-    double $attemp,
-    double $horhgt
+    float $geolon,
+    float $geolat,
+    float $geoalt,
+    float $atpress,
+    float $attemp,
+    float $horhgt
 ): array {}
 
 /**
- * @param double $tjd_et
+ * @param float $tjd_et
  * @param int $ipl
  * @param int $iflag
  * @param int $method
  * @return array
  */
-function swe_nod_aps(double $tjd_et, int $ipl, int $iflag, int $method): array {}
+function swe_nod_aps(float $tjd_et, int $ipl, int $iflag, int $method): array {}
 
 /**
- * @param double $tjd_ut
+ * @param float $tjd_ut
  * @param int $ipl
  * @param int $iflag
  * @param int $method
  * @return array
  */
-function swe_nod_aps_ut(double $tjd_ut, int $ipl, int $iflag, int $method): array {}
+function swe_nod_aps_ut(float $tjd_ut, int $ipl, int $iflag, int $method): array {}
 
 /**
- * @param double $tjd_et
+ * @param float $tjd_et
  * @param int $ipl
  * @param int $iflag
  * @return array
  */
-function swe_get_orbital_elements(double $tjd_et, int $ipl, int $iflag): array {}
+function swe_get_orbital_elements(float $tjd_et, int $ipl, int $iflag): array {}
 
 /**
- * @param double $tjd_et
+ * @param float $tjd_et
  * @param int $ipl
  * @param int $iflag
  * @return array
  */
-function swe_orbit_max_min_true_distance(double $tjd_et, int $ipl, int $iflag): array {}
+function swe_orbit_max_min_true_distance(float $tjd_et, int $ipl, int $iflag): array {}
 
 /**
  * @param float $tjd
  * @return float
  */
-function swe_deltat(double $tjd): double {}
+function swe_deltat(float $tjd): float {}
 
 /**
  * @param float $tjd
  * @param int $ephe_flat
  * @return array
  */
-function swe_deltat_ex(double $tjd, int $ephe_flat): array {}
+function swe_deltat_ex(float $tjd, int $ephe_flat): array {}
 
 /**
  * @param float $tjd_et
  * @return array
  */
-function swe_time_equ(double $tjd_et): array {}
+function swe_time_equ(float $tjd_et): array {}
 
 /**
  * @param float $tjd_lmt
  * @param float $geolon
  * @return array
  */
-function swe_lmt_to_lat(double $tjd_lmt, double $geolon): array {}
+function swe_lmt_to_lat(float $tjd_lmt, float $geolon): array {}
 
 /**
  * @param float $tjd_lat
  * @param float $geolon
  * @return array
  */
-function swe_lat_to_lmt(double $tjd_lat, double $geolon): array {}
+function swe_lat_to_lmt(float $tjd_lat, float $geolon): array {}
 
 /**
  * @param float $tjd_ut
@@ -860,13 +871,19 @@ function swe_lat_to_lmt(double $tjd_lat, double $geolon): array {}
  * @param float $nut
  * @return float
  */
-function swe_sidtime0(double $tjd_ut, double $eps, double $nut): double {}
+function swe_sidtime0(float $tjd_ut, float $eps, float $nut): float {}
+
+/**
+ * @param bool $do_interpolate
+ * @return void
+ */
+function swe_set_interpolate_nut(bool $do_interpolate): void {}
 
 /**
  * @param float $tjd_ut
  * @return float
  */
-function swe_sidtime(double $tjd_ut): double {}
+function swe_sidtime(float $tjd_ut): float {}
 
 /**
  * @param float $lng
@@ -875,7 +892,7 @@ function swe_sidtime(double $tjd_ut): double {}
  * @param float $eps
  * @return array
  */
-function swe_cotrans(double $lng, double $lat, double $dist, double $eps): array {}
+function swe_cotrans(float $lng, float $lat, float $dist, float $eps): array {}
 
 /**
  * @param float $lng
@@ -888,64 +905,64 @@ function swe_cotrans(double $lng, double $lat, double $dist, double $eps): array
  * @return array
  */
 function swe_cotrans_sp(
-    double $lng,
-    double $lat,
-    double $dist,
-    double $lngs,
-    double $lats,
-    double $dists,
-    double $eps
+    float $lng,
+    float $lat,
+    float $dist,
+    float $lngs,
+    float $lats,
+    float $dists,
+    float $eps
 ): array {}
 
 /**
  * @return float
  */
-function swe_get_tid_acc(): double {}
+function swe_get_tid_acc(): float {}
 
 /**
  * @param float $t_acc
- * @return null
+ * @return void
  */
-function swe_set_tid_acc(double $t_acc) {}
+function swe_set_tid_acc(float $t_acc): void {}
 
 /**
  * @param float $t_acc
- * @return null
+ * @return void
  */
-function swe_set_delta_t_userdef(double $t_acc) {}
+function swe_set_delta_t_userdef(float $t_acc): void {}
 
 /**
  * @param float $deg
  * @return float
  */
-function swe_degnorm(double $deg): double {}
+function swe_degnorm(float $deg): float {}
 
 /**
  * @param float $rad
  * @return float
  */
-function swe_radnorm(double $rad): double {}
+function swe_radnorm(float $rad): float {}
 
 /**
  * @param float $x1
  * @param float $x2
  * @return float
  */
-function swe_rad_midp(double $x1, double $x2): double {}
+function swe_rad_midp(float $x1, float $x2): float {}
 
 /**
  * @param float $x1
  * @param float $x2
  * @return float
  */
-function swe_deg_midp(double $x1, double $x2): double {}
+function swe_deg_midp(float $x1, float $x2): float {}
 
 /**
  * @param float $ddeg
  * @param int $roundflag
  * @return array
  */
-function swe_split_deg(double $ddeg, int $roundflag): array {}
+function swe_split_deg(float $ddeg, int $roundflag): array {}
 
 /**
  * @param int $p
@@ -965,7 +982,7 @@ function swe_difcsn(int $p1, int $p2): int {}
  * @param float $p2
  * @return float
  */
-function swe_difdegn(double $p1, double $p2): double {}
+function swe_difdegn(float $p1, float $p2): float {}
 
 /**
  * @param int $p1
@@ -979,14 +996,14 @@ function swe_difcs2n(int $p1, int $p2): int {}
  * @param float $p2
  * @return float
  */
-function swe_difdeg2n(double $p1, double $p2): double {}
+function swe_difdeg2n(float $p1, float $p2): float {}
 
 /**
  * @param float $p1
  * @param float $p2
  * @return float
  */
-function swe_difrad2n(double $p1, double $p2): double {}
+function swe_difrad2n(float $p1, float $p2): float {}
 
 /**
  * @param int $x
@@ -996,15 +1013,15 @@ function swe_csroundsec(int $x): int {}
 
 /**
  * @param float $x
- * @return float
+ * @return int
  */
-function swe_d2l(double $x): double {}
+function swe_d2l(float $x): int {}
 
 /**
  * @param float $jd
  * @return int
  */
-function swe_day_of_week(double $jd): int {}
+function swe_day_of_week(float $jd): int {}
 
 /**
  * @param int $t
@@ -1018,9 +1035,9 @@ function swe_cs2timestr(int $t, int $sep, int $suppressZero): string {}
  * @param int $t
  * @param string $pchar
  * @param string $mchar
- * @return string
+ * @return string|null
  */
-function swe_cs2lonlatstr(int $t, string $pchar, string $mchar): string {}
+function swe_cs2lonlatstr(int $t, string $pchar, string $mchar): ?string {}
 
 /**
  * @param int $t

@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: ['7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5']
+        php: ['7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5', '8.6']
 
     runs-on: ubuntu-latest
 
@@ -15,12 +15,28 @@ jobs:
       - name: Checkout Repository.
         uses: actions/checkout@v2
 
+      - name: Configure PHP package repository.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ca-certificates curl
+
+          curl -fsSL \
+            -o "$RUNNER_TEMP/sury-keyring.deb" \
+            https://packages.sury.org/debsuryorg-archive-keyring.deb
+
+          sudo dpkg -i "$RUNNER_TEMP/sury-keyring.deb"
+
+          . /etc/os-release
+
+          printf 'deb [signed-by=/usr/share/keyrings/debsuryorg-archive-keyring.gpg] https://packages.sury.org/php/ %s main\n' \
+            "$VERSION_CODENAME" |
+            sudo tee /etc/apt/sources.list.d/sury-php.list > /dev/null
+
+          sudo apt-get update
+
       - name: Install php${{ matrix.php }}-dev.
         run: |
-          sudo apt install software-properties-common
-          sudo add-apt-repository ppa:ondrej/php
-          sudo apt update
-          sudo apt install php${{ matrix.php }}-dev
+          sudo apt-get install -y php${{ matrix.php }}-dev
           sudo update-alternatives --set php /usr/bin/php${{ matrix.php }}
           sudo update-alternatives --set phpize /usr/bin/phpize${{ matrix.php }}
           sudo update-alternatives --set php-config /usr/bin/php-config${{ matrix.php }}

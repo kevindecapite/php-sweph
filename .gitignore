@@ -34,3 +34,4 @@ ltmain.sh
 fixtest
 utility/PHP-Parser-4.12.0
 utility/gen_stub.php
+/swephp.dep

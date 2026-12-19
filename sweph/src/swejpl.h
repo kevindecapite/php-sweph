@@ -8,7 +8,7 @@
   Authors: Dieter Koch and Alois Treindl, Astrodienst Zurich
 
 **************************************************************/
-/* Copyright (C) 1997 - 2021 Astrodienst AG, Switzerland.  All rights reserved.
+/* Copyright (C) 1997 - 2026 Astrodienst AG, Switzerland.  All rights reserved.
 
   License conditions
   ------------------
@@ -65,6 +65,8 @@
 
 #include "sweodef.h"
 
+struct swe_data;	/* the library state (sweph.h), first parameter of the swi_ functions */
+
 #define J_MERCURY	0	/* jpl body indices, modified by Alois */
 #define J_VENUS		1	/* now they start at 0 and not at 1 */
 #define J_EARTH		2
@@ -87,17 +89,17 @@
  * ntarg can be all of the above, ncent all except J_NUT and J_LIB.
  * Librations and Nutations are not affected by ncent.
  */
-extern int swi_pleph(double et, int ntarg, int ncent, double *rrd, char *serr);
+extern int swi_pleph(struct swe_data *swed, double et, int ntarg, int ncent, double *rrd, char *serr);
 
 /*
  * read the ephemeris constants. ss[0..2] returns start, end and granule size.
  * If do_show is TRUE, a list of constants is printed to stdout.
  */
-extern void swi_close_jpl_file(void);
+extern void swi_close_jpl_file(struct swe_data *swed);
 
-extern int swi_open_jpl_file(double *ss, char *fname, char *fpath, char *serr);
+extern int swi_open_jpl_file(struct swe_data *swed, double *ss, char *fname, char *fpath, char *serr);
 
-extern int32 swi_get_jpl_denum(void);
+extern int32 swi_get_jpl_denum(struct swe_data *swed);
 
 extern void swi_IERS_FK5(double *xin, double *xout, int dir);
 

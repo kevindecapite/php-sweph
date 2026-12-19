@@ -23,7 +23,7 @@ array(8) {
   [3]=>
   float(1.018877)
   [4]=>
-  float(1.7E-5)
+  float(3.3E-5)
   [5]=>
   float(-1.0E-5)
   ["serr"]=>

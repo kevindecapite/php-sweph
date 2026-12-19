@@ -1,13 +1,426 @@
+- [About pod documentation comments](#About-pod-documentation-comments)
+- [function swe_calc(tjd_et, ipl, iflag)](#function-swe_calc-tjd_et-ipl-iflag)
+  - - [Parameters](#Parameters)
+    - [return array](#return-array)
+    - [C declaration](#C-declaration)
+- [function swe_calc_ut(tjd_ut, ipl, iflag)](#function-swe_calc_ut-tjd_ut-ipl-iflag)
+  - - [Parameters](#Parameters1)
+    - [return array](#return-array1)
+    - [C declaration](#C-declaration1)
+- [function swe_calc_pctr(tjd_et, ipl, iplctr, iflag)](#function-swe_calc_pctr-tjd_et-ipl-iplctr-iflag)
+  - - [Parameters](#Parameters2)
+    - [return array](#return-array2)
+    - [C declaration](#C-declaration2)
+- [function swe_solcross(x2cross, jd_et, iflag)](#function-swe_solcross-x2cross-jd_et-iflag)
+  - - [Parameters](#Parameters3)
+    - [return array](#return-array3)
+    - [C declaration](#C-declaration3)
+- [function swe_solcross_ut(x2cross, jd_ut, iflag)](#function-swe_solcross_ut-x2cross-jd_ut-iflag)
+  - - [Parameters](#Parameters4)
+    - [return array](#return-array4)
+    - [C declaration](#C-declaration4)
+- [function swe_mooncross(x2cross, jd_et, iflag)](#function-swe_mooncross-x2cross-jd_et-iflag)
+  - - [Parameters](#Parameters5)
+    - [return array](#return-array5)
+    - [C declaration](#C-declaration5)
+- [function swe_mooncross_ut(x2cross, jd_ut, iflag)](#function-swe_mooncross_ut-x2cross-jd_ut-iflag)
+  - - [Parameters](#Parameters6)
+    - [return array](#return-array6)
+    - [C declaration](#C-declaration6)
+- [function swe_mooncross_node(jd_et, iflag)](#function-swe_mooncross_node-jd_et-iflag)
+  - - [Parameters](#Parameters7)
+    - [return array](#return-array7)
+    - [C declaration](#C-declaration7)
+- [function swe_mooncross_node_ut(jd_ut, iflag)](#function-swe_mooncross_node_ut-jd_ut-iflag)
+  - - [Parameters](#Parameters8)
+    - [return array](#return-array8)
+    - [C declaration](#C-declaration8)
+- [function swe_helio_cross(ipl, x2cross, jd_et, iflag, dir)](#function-swe_helio_cross-ipl-x2cross-jd_et-iflag-dir)
+  - - [Parameters](#Parameters9)
+    - [return array](#return-array9)
+    - [C declaration](#C-declaration9)
+- [function swe_helio_cross_ut(ipl, x2cross, jd_ut, iflag, dir)](#function-swe_helio_cross_ut-ipl-x2cross-jd_ut-iflag-dir)
+  - - [Parameters](#Parameters10)
+    - [return array](#return-array10)
+    - [C declaration](#C-declaration10)
+- [function swe_fixstar(star, tjd_et, iflag)](#function-swe_fixstar-star-tjd_et-iflag)
+  - - [Parameters](#Parameters11)
+    - [return array](#return-array11)
+    - [C declaration](#C-declaration11)
+- [function swe_fixstar2(star, tjd_et, iflag)](#function-swe_fixstar2-star-tjd_et-iflag)
+  - - [Parameters](#Parameters12)
+    - [return array](#return-array12)
+    - [C declaration](#C-declaration12)
+- [function swe_fixstar_ut(star, tjd_ut, iflag)](#function-swe_fixstar_ut-star-tjd_ut-iflag)
+  - - [Parameters](#Parameters13)
+    - [return array](#return-array13)
+    - [C declaration](#C-declaration13)
+- [function swe_fixstar2_ut(star, tjd_ut, iflag)](#function-swe_fixstar2_ut-star-tjd_ut-iflag)
+  - - [Parameters](#Parameters14)
+    - [return array](#return-array14)
+    - [C declaration](#C-declaration14)
+- [function swe_fixstar_mag(star)](#function-swe_fixstar_mag-star)
+  - - [Parameters](#Parameters15)
+    - [return array](#return-array15)
+    - [C declaration](#C-declaration15)
+- [function swe_fixstar2_mag(star)](#function-swe_fixstar2_mag-star)
+  - - [Parameters](#Parameters16)
+    - [return array](#return-array16)
+    - [C declaration](#C-declaration16)
+- [function swe_close()](#function-swe_close)
+  - - [Parameters (none)](#Parameters-none)
+    - [return (none)](#return-none)
+    - [C declaration](#C-declaration17)
+- [function swe_set_ephe_path(path)](#function-swe_set_ephe_path-path)
+  - - [Parameters](#Parameters17)
+    - [Return value](#Return-value)
+    - [C declaration](#C-declaration18)
+- [function swe_set_jpl_file(fname)](#function-swe_set_jpl_file-fname)
+  - - [Parameters](#Parameters18)
+    - [return (none)](#return-none1)
+    - [C declaration](#C-declaration19)
+- [function swe_get_planet_name(ipl)](#function-swe_get_planet_name-ipl)
+  - - [Parameters](#Parameters19)
+    - [return string](#return-string)
+    - [C declaration](#C-declaration20)
+- [function swe_set_topo(geolon, geolat, geoalt)](#function-swe_set_topo-geolon-geolat-geoalt)
+  - - [Parameters](#Parameters20)
+    - [return (none)](#return-none2)
+    - [C declaration](#C-declaration21)
+- [function swe_set_sid_mode(sid_mode, t0, ayan_t0)](#function-swe_set_sid_mode-sid_mode-t0-ayan_t0)
+  - - [Parameters](#Parameters21)
+    - [return (none)](#return-none3)
+    - [C declaration](#C-declaration22)
+- [function swe_get_ayanamsa (tjd_et)](#function-swe_get_ayanamsa-tjd_et)
+  - - [Parameters](#Parameters22)
+    - [return double](#return-double)
+    - [C declaration](#C-declaration23)
+- [function swe_get_ayanamsa_ex(tjd_et, iflag)](#function-swe_get_ayanamsa_ex-tjd_et-iflag)
+  - - [Parameters](#Parameters23)
+    - [return array](#return-array17)
+    - [C declaration](#C-declaration24)
+- [function swe_get_ayanamsa_ut(tjd_ut)](#function-swe_get_ayanamsa_ut-tjd_ut)
+  - - [Parameters](#Parameters24)
+    - [return](#return)
+    - [C declaration](#C-declaration25)
+- [function swe_get_ayanamsa_ex_ut (tjd_ut, iflag)](#function-swe_get_ayanamsa_ex_ut-tjd_ut-iflag)
+  - - [Parameters](#Parameters25)
+    - [return array](#return-array18)
+    - [C declaration](#C-declaration26)
+- [function swe_get_ayanamsa_name (isidmode)](#function-swe_get_ayanamsa_name-isidmode)
+  - - [Parameters](#Parameters26)
+    - [return string](#return-string1)
+    - [C declaration](#C-declaration27)
+- [function swe_version()](#function-swe_version)
+  - - [Parameters (none)](#Parameters-none1)
+    - [return string](#return-string2)
+    - [C declaration](#C-declaration28)
+- [function swe_get_denum()](#function-swe_get_denum)
+  - - [Parameters (none)](#Parameters-none2)
+    - [Return value](#Return-value1)
+    - [C declaration](#C-declaration29)
+- [function swe_get_library_path()](#function-swe_get_library_path)
+  - - [Parameters (none)](#Parameters-none3)
+    - [return](#return1)
+    - [C declaration](#C-declaration30)
+- [function swe_get_current_file_data(ifno)](#function-swe_get_current_file_data-ifno)
+  - - [Parameters](#Parameters27)
+    - [Return value](#Return-value2)
+    - [C declaration](#C-declaration31)
+- [function swe_date_conversion(year, month, day, hour, cal_flag)](#function-swe_date_conversion-year-month-day-hour-cal_flag)
+  - - [Parameters](#Parameters28)
+    - [Return value](#Return-value3)
+    - [C declaration](#C-declaration32)
+- [function swe_julday (y, m, d, hour, gregflag)](#function-swe_julday-y-m-d-hour-gregflag)
+  - - [Parameters](#Parameters29)
+    - [return value](#return-value)
+    - [C declaration](#C-declaration33)
+- [function swe_revjul (jd, gregflag)](#function-swe_revjul-jd-gregflag)
+  - - [Parameters](#Parameters30)
+    - [return array](#return-array19)
+    - [C declaration](#C-declaration34)
+- [function swe_jdet_to_utc (tjd_et, gregflag)](#function-swe_jdet_to_utc-tjd_et-gregflag)
+  - - [Parameters](#Parameters31)
+    - [return array](#return-array20)
+    - [C declaration](#C-declaration35)
+- [function swe_jdut1_to_utc(tjd_ut, gregflag)](#function-swe_jdut1_to_utc-tjd_ut-gregflag)
+  - - [Parameters](#Parameters32)
+    - [return array](#return-array21)
+    - [C declaration](#C-declaration36)
+- [function swe_utc_to_jd(year, month, day, hour, min, dsec, gregflag)](#function-swe_utc_to_jd-year-month-day-hour-min-dsec-gregflag)
+  - - [Parameters](#Parameters33)
+    - [return array](#return-array22)
+    - [C declaration](#C-declaration37)
+- [function swe_utc_time_zone(iyear, imonth, iday, ihour, imin, dsec, d_timezone)](#function-swe_utc_time_zone-iyear-imonth-iday-ihour-imin-dsec-d_timezone)
+  - - [Parameters](#Parameters34)
+    - [return array](#return-array23)
+    - [C declaration](#C-declaration38)
+- [function swe_houses(tjd_ut, geolat, geolon, hsys)](#function-swe_houses-tjd_ut-geolat-geolon-hsys)
+  - - [Parameters](#Parameters35)
+    - [return array](#return-array24)
+    - [C declaration](#C-declaration39)
+- [function swe_houses_ex(tjd_ut, iflag, geolat, geolon, hsys)](#function-swe_houses_ex-tjd_ut-iflag-geolat-geolon-hsys)
+  - - [Parameters](#Parameters36)
+    - [return array](#return-array25)
+    - [C declaration](#C-declaration40)
+- [function swe_houses_ex2(tjd_ut, iflag, geolat, geolon, hsys)](#function-swe_houses_ex2-tjd_ut-iflag-geolat-geolon-hsys)
+  - - [Parameters](#Parameters37)
+    - [return array](#return-array26)
+    - [C declaration](#C-declaration41)
+- [function swe_houses_armc(armc, geolat, eps, hsys)](#function-swe_houses_armc-armc-geolat-eps-hsys)
+  - - [Parameters](#Parameters38)
+    - [return array](#return-array27)
+    - [C declaration](#C-declaration42)
+- [function swe_houses_armc_ex2(armc, geolat, eps, hsys)](#function-swe_houses_armc_ex2-armc-geolat-eps-hsys)
+  - - [Parameters](#Parameters39)
+    - [return array](#return-array28)
+    - [C declaration](#C-declaration43)
+- [function swe_house_pos(armc, geolat, eps, hsys, xpin0, xpin1)](#function-swe_house_pos-armc-geolat-eps-hsys-xpin0-xpin1)
+  - - [Parameters](#Parameters40)
+    - [return value](#return-value1)
+    - [C declaration](#C-declaration44)
+- [function swe_house_name(hsys)](#function-swe_house_name-hsys)
+  - - [Parameters](#Parameters41)
+    - [return value](#return-value2)
+    - [C declaration](#C-declaration45)
+- [function swe_gauquelin_sector(tjd_ut, ipl, starname, iflag, imeth, geolon, geolat, geoalt, atpress, attemp)](#function-swe_gauquelin_sector-tjd_ut-ipl-starname-iflag-imeth-geolon-geolat-geoalt-atpress-attemp)
+  - - [Parameters](#Parameters42)
+    - [return array rc =\> (int) ERR or OK serr =\> (string) Error string, on error only](#return-array-rc-int-ERR-or-OK-serr-string-Error-string-on-error-only)
+    - [C declaration](#C-declaration46)
+- [function swe_sol_eclipse_where(tjd_ut, iflag);](#function-swe_sol_eclipse_where-tjd_ut-iflag)
+  - - [Parameters](#Parameters43)
+    - [return array](#return-array29)
+    - [C declaration](#C-declaration47)
+- [function swe_lun_occult_where(tjd_ut, ipl, star, iflag);](#function-swe_lun_occult_where-tjd_ut-ipl-star-iflag)
+  - - [Parameters](#Parameters44)
+    - [return array](#return-array30)
+    - [C declaration](#C-declaration48)
+- [function swe_sol_eclipse_how(tjd_ut, iflag, geolng, geolat, geoalt);](#function-swe_sol_eclipse_how-tjd_ut-iflag-geolng-geolat-geoalt)
+  - - [Parameters](#Parameters45)
+    - [return array](#return-array31)
+    - [C declaration](#C-declaration49)
+- [function swe_sol_eclipse_when_loc(tjd_start, iflag, geopos\[0\], geopos\[1\], geopos\[2\], backw);](#function-swe_sol_eclipse_when_loc-tjd_start-iflag-geopos-0-geopos-1-geopos-2-backw)
+  - - [Parameters](#Parameters46)
+    - [return array](#return-array32)
+    - [C declaration](#C-declaration50)
+- [function swe_lun_occult_when_loc(tjd_ut, ipl, star, iflag, geopos\[0\], geopos\[1\], geopos\[2\], backw);](#function-swe_lun_occult_when_loc-tjd_ut-ipl-star-iflag-geopos-0-geopos-1-geopos-2-backw)
+  - - [Parameters](#Parameters47)
+    - [return array](#return-array33)
+    - [C declaration](#C-declaration51)
+- [function swe_sol_eclipse_when_glob(tjd_start, iflag, ifltype, backw);](#function-swe_sol_eclipse_when_glob-tjd_start-iflag-ifltype-backw)
+  - - [Parameters](#Parameters48)
+    - [return array](#return-array34)
+    - [C declaration](#C-declaration52)
+- [function swe_lun_occult_when_glob(tjd_ut, ipl, star, iflag, ifltype, backw);](#function-swe_lun_occult_when_glob-tjd_ut-ipl-star-iflag-ifltype-backw)
+  - - [Parameters](#Parameters49)
+    - [return array](#return-array35)
+    - [C declaration](#C-declaration53)
+- [function swe_lun_eclipse_how(tjd_ut, iflag, geopos\[0\], geopos\[1\], geopos\[2\]);](#function-swe_lun_eclipse_how-tjd_ut-iflag-geopos-0-geopos-1-geopos-2)
+  - - [Parameters](#Parameters50)
+    - [return array](#return-array36)
+    - [C declaration](#C-declaration54)
+- [function swe_lun_eclipse_when(tjd_ut, iflag, ifltype, backw);](#function-swe_lun_eclipse_when-tjd_ut-iflag-ifltype-backw)
+  - - [Parameters](#Parameters51)
+    - [return array](#return-array37)
+    - [C declaration](#C-declaration55)
+- [function swe_lun_eclipse_when_loc(tjd_start, iflag, geopos\[0\], geopos\[1\], geopos\[2\], backw);](#function-swe_lun_eclipse_when_loc-tjd_start-iflag-geopos-0-geopos-1-geopos-2-backw)
+  - - [Parameters](#Parameters52)
+    - [return array](#return-array38)
+    - [C declaration](#C-declaration56)
+- [function swe_pheno(tjd_et, ipl, iflag)](#function-swe_pheno-tjd_et-ipl-iflag)
+  - - [Parameters](#Parameters53)
+    - [return array](#return-array39)
+    - [C declaration](#C-declaration57)
+- [function swe_pheno_ut(tjd_ut, ipl, iflag)](#function-swe_pheno_ut-tjd_ut-ipl-iflag)
+  - - [Parameters](#Parameters54)
+    - [return array](#return-array40)
+    - [C declaration](#C-declaration58)
+- [function swe_refrac(inalt, atpress, attemp, calc_flag)](#function-swe_refrac-inalt-atpress-attemp-calc_flag)
+  - - [Parameters](#Parameters55)
+    - [return value](#return-value3)
+    - [C declaration](#C-declaration59)
+- [function swe_refrac_extended(inalt, geoalt, atpress, attemp, lapse_rate, calc_flag)](#function-swe_refrac_extended-inalt-geoalt-atpress-attemp-lapse_rate-calc_flag)
+  - - [Parameters](#Parameters56)
+    - [Return array](#Return-array)
+    - [C declaration](#C-declaration60)
+- [function swe_set_lapse_rate(lapse_rate)](#function-swe_set_lapse_rate-lapse_rate)
+  - - [Parameters](#Parameters57)
+    - [Return value](#Return-value4)
+    - [C declaration](#C-declaration61)
+- [function swe_heliacal_ut(tjdstart, geolon, geolat, geoalt, atpress, attemp, athum, atuom, oage, oeyes, omono, ozoom, odia, otrans, objectname, event_type, helflag)](#function-swe_heliacal_ut-tjdstart-geolon-geolat-geoalt-atpress-attemp-athum-atuom-oage-oeyes-omono-ozoom-odia-otrans-objectname-event_type-helflag)
+  - - [Parameters](#Parameters58)
+    - [return array](#return-array41)
+    - [C declaration](#C-declaration62)
+- [function swe_heliacal_pheno_ut(tjdstart, geolon, geolat, geoalt, atpress, attemp, athum, atuom, oage, oeyes, omono, ozoom, odia, otrans, objectname, event_type, helflag)](#function-swe_heliacal_pheno_ut-tjdstart-geolon-geolat-geoalt-atpress-attemp-athum-atuom-oage-oeyes-omono-ozoom-odia-otrans-objectname-event_type-helflag)
+  - - [Parameters](#Parameters59)
+    - [return array](#return-array42)
+    - [C declaration](#C-declaration63)
+- [function swe_vis_limit_mag(tjdstart, geolon, geolat, geoalt, atpress, attemp, athum, atuom, oage, oeyes, omono, ozoom, odia, otrans, objectname, helflag)](#function-swe_vis_limit_mag-tjdstart-geolon-geolat-geoalt-atpress-attemp-athum-atuom-oage-oeyes-omono-ozoom-odia-otrans-objectname-helflag)
+  - - [Parameters](#Parameters60)
+    - [return array](#return-array43)
+    - [C declaration](#C-declaration64)
+- [function swe_azalt(tjd_ut, calc_flag, geolon, geolat, geoalt, atpress, attemp, xin0, xin1)](#function-swe_azalt-tjd_ut-calc_flag-geolon-geolat-geoalt-atpress-attemp-xin0-xin1)
+  - - [Parameters](#Parameters61)
+    - [return array](#return-array44)
+    - [C declaration](#C-declaration65)
+- [function swe_azalt_rev(tjd_ut, calc_flag, lng, lat, alt, xin0, xin1)](#function-swe_azalt_rev-tjd_ut-calc_flag-lng-lat-alt-xin0-xin1)
+  - - [Parameters](#Parameters62)
+    - [return array](#return-array45)
+    - [C declaration](#C-declaration66)
+- [function swe_rise_trans(tjd_ut, ipl, starname, epheflag, rsmi, geolon, geolat, geoalt, atpress, attemp)](#function-swe_rise_trans-tjd_ut-ipl-starname-epheflag-rsmi-geolon-geolat-geoalt-atpress-attemp)
+  - - [Parameters](#Parameters63)
+    - [Return array](#Return-array1)
+    - [C declaration](#C-declaration67)
+- [function swe_rise_trans_true_hor(tjd_ut, ipl, starname, epheflag, rsmi, geolon, geolat, geoalt, atpress, attemp, horhgt)](#function-swe_rise_trans_true_hor-tjd_ut-ipl-starname-epheflag-rsmi-geolon-geolat-geoalt-atpress-attemp-horhgt)
+  - - [Parameters](#Parameters64)
+    - [Return array](#Return-array2)
+    - [C declaration](#C-declaration68)
+- [function swe_nod_aps(tjd_et, ipl, iflag, method)](#function-swe_nod_aps-tjd_et-ipl-iflag-method)
+  - - [Parameters](#Parameters65)
+    - [return array](#return-array46)
+    - [C declaration](#C-declaration69)
+- [function swe_nod_aps_ut(tjd_ut, ipl, iflag, method)](#function-swe_nod_aps_ut-tjd_ut-ipl-iflag-method)
+  - - [Parameters](#Parameters66)
+    - [return array](#return-array47)
+    - [C declaration](#C-declaration70)
+- [function swe_get_orbital_elements(tjd_et, ipl, iflag)](#function-swe_get_orbital_elements-tjd_et-ipl-iflag)
+  - - [Parameters](#Parameters67)
+    - [return array](#return-array48)
+    - [C declaration](#C-declaration71)
+- [function swe_orbit_max_min_true_distance(tjd_et, ipl, iflag)](#function-swe_orbit_max_min_true_distance-tjd_et-ipl-iflag)
+  - - [Parameters](#Parameters68)
+    - [return array](#return-array49)
+    - [C declaration](#C-declaration72)
+- [function swe_deltat(tjd)](#function-swe_deltat-tjd)
+  - - [Parameters](#Parameters69)
+    - [return value](#return-value4)
+    - [C declaration](#C-declaration73)
+- [function swe_deltat_ex(tjd, ephe_flag)](#function-swe_deltat_ex-tjd-ephe_flag)
+  - - [Parameters](#Parameters70)
+    - [return array](#return-array50)
+    - [C declaration](#C-declaration74)
+- [function swe_time_equ(tjd_et)](#function-swe_time_equ-tjd_et)
+  - - [Parameters](#Parameters71)
+    - [return array](#return-array51)
+    - [C declaration](#C-declaration75)
+- [function swe_lmt_to_lat(tjd_lmt, geolon)](#function-swe_lmt_to_lat-tjd_lmt-geolon)
+  - - [Parameters](#Parameters72)
+    - [return array](#return-array52)
+    - [C declaration](#C-declaration76)
+- [function swe_lat_to_lmt(tjd_lat, geolon)](#function-swe_lat_to_lmt-tjd_lat-geolon)
+  - - [Parameters](#Parameters73)
+    - [return array](#return-array53)
+    - [C declaration](#C-declaration77)
+- [function swe_sidtime0(tjd_ut, eps, nut)](#function-swe_sidtime0-tjd_ut-eps-nut)
+  - - [Parameters](#Parameters74)
+    - [return value](#return-value5)
+    - [C declaration](#C-declaration78)
+- [function swe_set_interpolate_nut(do_interpolate)](#function-swe_set_interpolate_nut-do_interpolate)
+  - - [Parameters](#Parameters75)
+    - [Return value](#Return-value5)
+    - [C declaration](#C-declaration79)
+- [function swe_sidtime(tjd_ut)](#function-swe_sidtime-tjd_ut)
+  - - [Parameters](#Parameters76)
+    - [return value](#return-value6)
+    - [C declaration](#C-declaration80)
+- [function swe_cotrans(lng, lat, dist, eps)](#function-swe_cotrans-lng-lat-dist-eps)
+  - - [Parameters](#Parameters77)
+    - [return array](#return-array54)
+    - [C declaration](#C-declaration81)
+- [function swe_cotrans_sp(lng, lat, dist, lngs, lats, dists, eps)](#function-swe_cotrans_sp-lng-lat-dist-lngs-lats-dists-eps)
+  - - [Parameters](#Parameters78)
+    - [return array](#return-array55)
+    - [C declaration](#C-declaration82)
+- [function swe_get_tid_acc()](#function-swe_get_tid_acc)
+  - - [Parameters (none)](#Parameters-none4)
+    - [return value](#return-value7)
+    - [C declaration](#C-declaration83)
+- [function swe_set_tid_acc(t_acc)](#function-swe_set_tid_acc-t_acc)
+  - - [Parameters](#Parameters79)
+    - [return (none)](#return-none4)
+    - [C declaration](#C-declaration84)
+- [function swe_set_delta_t_userdef(t_acc)](#function-swe_set_delta_t_userdef-t_acc)
+  - - [Parameters](#Parameters80)
+    - [return (none)](#return-none5)
+    - [C declaration](#C-declaration85)
+- [function swe_degnorm(deg)](#function-swe_degnorm-deg)
+  - - [Parameters](#Parameters81)
+    - [return value](#return-value8)
+    - [C declaration](#C-declaration86)
+- [function swe_radnorm(rad)](#function-swe_radnorm-rad)
+  - - [Parameters](#Parameters82)
+    - [return value](#return-value9)
+    - [C declaration](#C-declaration87)
+- [function swe_rad_midp(x1, x2)](#function-swe_rad_midp-x1-x2)
+  - - [Parameters](#Parameters83)
+    - [return value](#return-value10)
+    - [C declaration](#C-declaration88)
+- [function swe_deg_midp(x1, x2)](#function-swe_deg_midp-x1-x2)
+  - - [Parameters](#Parameters84)
+    - [return value](#return-value11)
+    - [C declaration](#C-declaration89)
+- [function swe_split_deg(ddeg, roundflag)](#function-swe_split_deg-ddeg-roundflag)
+  - - [Parameters](#Parameters85)
+    - [return array](#return-array56)
+    - [C declaration](#C-declaration90)
+- [function swe_csnorm(p)](#function-swe_csnorm-p)
+  - - [Parameters](#Parameters86)
+    - [return value](#return-value12)
+    - [C declaration](#C-declaration91)
+- [function swe_difcsn(p1, p2)](#function-swe_difcsn-p1-p2)
+  - - [Parameters](#Parameters87)
+    - [return value](#return-value13)
+    - [C declaration](#C-declaration92)
+- [function swe_difdegn(p1, p2)](#function-swe_difdegn-p1-p2)
+  - - [Parameters](#Parameters88)
+    - [return value](#return-value14)
+    - [C declaration](#C-declaration93)
+- [function swe_difcs2n(p1, p2)](#function-swe_difcs2n-p1-p2)
+  - - [Parameters](#Parameters89)
+    - [return value](#return-value15)
+    - [C declaration](#C-declaration94)
+- [function swe_difdeg2n(p1, p2)](#function-swe_difdeg2n-p1-p2)
+  - - [Parameters](#Parameters90)
+    - [return value](#return-value16)
+    - [C declaration](#C-declaration95)
+- [function swe_difrad2n(p1, p2)](#function-swe_difrad2n-p1-p2)
+  - - [Parameters](#Parameters91)
+    - [return value](#return-value17)
+    - [C declaration](#C-declaration96)
+- [function swe_csroundsec(x)](#function-swe_csroundsec-x)
+  - - [Parameters](#Parameters92)
+    - [return value](#return-value18)
+    - [C declaration](#C-declaration97)
+- [function swe_d2l(x)](#function-swe_d2l-x)
+  - - [Parameters](#Parameters93)
+    - [return value](#return-value19)
+    - [C declaration](#C-declaration98)
+- [function swe_day_of_week(jd)](#function-swe_day_of_week-jd)
+  - - [Parameters](#Parameters94)
+    - [return value](#return-value20)
+    - [C declaration](#C-declaration99)
+- [function swe_cs2timestr(t, sep, suppressZero)](#function-swe_cs2timestr-t-sep-suppressZero)
+  - - [Parameters](#Parameters95)
+    - [return value](#return-value21)
+    - [C declaration](#C-declaration100)
+- [function swe_cs2lonlatstr(t, pchar, mchar)](#function-swe_cs2lonlatstr-t-pchar-mchar)
+  - - [Parameters](#Parameters96)
+    - [return value](#return-value22)
+    - [C declaration](#C-declaration101)
+- [function swe_cs2degstr(t)](#function-swe_cs2degstr-t)
+  - - [Parameters](#Parameters97)
+    - [return value](#return-value23)
+    - [C declaration](#C-declaration102)
+
 # About pod documentation comments
 
-Pod means Plain Old Documentation and comes from the world of Perl, a programming language similar to PHP.
-To extract the documenation from this file, type
+Pod means Plain Old Documentation and comes from the world of Perl, a programming language similar to PHP. To extract the documenation from this file, type
 
 perldoc sweph.c
 
 see also https://perldoc.perl.org/perlpod
 
-# function swe\_calc(tjd\_et, ipl, iflag)
+# function swe_calc(tjd_et, ipl, iflag)
 
 calculate position of planet ipl with time in Ephemeris Time (TDT)
 
@@ -27,7 +440,7 @@ calculate position of planet ipl with time in Ephemeris Time (TDT)
 
     int swe_calc ( double tjd_et, int ipl, int iflag, double* xx, char* serr);
 
-# function swe\_calc\_ut(tjd\_ut, ipl, iflag)
+# function swe_calc_ut(tjd_ut, ipl, iflag)
 
 calculate position of planet ipl with time in Universal Time UT
 
@@ -47,7 +460,7 @@ calculate position of planet ipl with time in Universal Time UT
 
     int swe_calc_ut ( double tjd_ut, int ipl, int iflag, double* xx, char* serr);
 
-# function swe\_calc\_pctr(tjd\_et, ipl, iplctr, iflag)
+# function swe_calc_pctr(tjd_et, ipl, iplctr, iflag)
 
 calculate position of planet ipl relative to a center object iplctr
 
@@ -68,7 +481,7 @@ calculate position of planet ipl relative to a center object iplctr
 
     int swe_calc_pctr ( double tjd_et, int ipl, int iplctr, int iflag, double* xx, char* serr);
 
-# function swe\_solcross(x2cross, jd\_et, iflag)
+# function swe_solcross(x2cross, jd_et, iflag)
 
 computes moment of Sun's crossing over some longitude
 
@@ -92,7 +505,7 @@ computes moment of Sun's crossing over some longitude
 
     double swe_solcross(double x2cross, double jd_et, int flag, char *serr)
 
-# function swe\_solcross\_ut(x2cross, jd\_ut, iflag)
+# function swe_solcross_ut(x2cross, jd_ut, iflag)
 
 computes moment of Sun's crossing over some longitude
 
@@ -116,7 +529,7 @@ computes moment of Sun's crossing over some longitude
 
     double swe_solcross_ut(double x2cross, double jd_ut, int flag, char *serr)
 
-# function swe\_mooncross(x2cross, jd\_et, iflag)
+# function swe_mooncross(x2cross, jd_et, iflag)
 
 computes moment of Moon's crossing over some longitude
 
@@ -140,7 +553,7 @@ computes moment of Moon's crossing over some longitude
 
     double swe_mooncross(double x2cross, double jd_et, int flag, char *serr)
 
-# function swe\_mooncross\_ut(x2cross, jd\_ut, iflag)
+# function swe_mooncross_ut(x2cross, jd_ut, iflag)
 
 computes moment of Moon's crossing over some longitude
 
@@ -164,7 +577,7 @@ computes moment of Moon's crossing over some longitude
 
     double swe_mooncross_ut(double x2cross, double jd_ut, int flag, char *serr)
 
-# function swe\_mooncross\_node(jd\_et, iflag)
+# function swe_mooncross_node(jd_et, iflag)
 
 computes Moon's crossing its true node, i.e. through zero latitude
 
@@ -185,7 +598,7 @@ computes Moon's crossing its true node, i.e. through zero latitude
 
     double swe_mooncross_node(double jd_et, int flag, double *xlon, double *xlat, char *serr)
 
-# function swe\_mooncross\_node\_ut(jd\_ut, iflag)
+# function swe_mooncross_node_ut(jd_ut, iflag)
 
 computes Moon's crossing its true node, i.e. through zero latitude
 
@@ -206,9 +619,9 @@ computes Moon's crossing its true node, i.e. through zero latitude
 
     double swe_mooncross_node_ut(double jd_ut, int flag, double *xlon, double *xlat, char *serr)
 
-# function swe\_helio\_cross(ipl, x2cross, jd\_et, iflag, dir)
+# function swe_helio_cross(ipl, x2cross, jd_et, iflag, dir)
 
-computes a planet's heliocentric  crossing over some longitude
+computes a planet's heliocentric crossing over some longitude
 
 ### Parameters
 
@@ -233,9 +646,9 @@ computes a planet's heliocentric  crossing over some longitude
 
     int swe_helio_cross(int ipl, double x2cross, double jd_et, int iflag, int dir, double *jd_cross, char *serr)
 
-# function swe\_helio\_cross\_ut(ipl, x2cross, jd\_ut, iflag, dir)
+# function swe_helio_cross_ut(ipl, x2cross, jd_ut, iflag, dir)
 
-computes a planet's heliocentric  crossing over some longitude
+computes a planet's heliocentric crossing over some longitude
 
 ### Parameters
 
@@ -260,7 +673,7 @@ computes a planet's heliocentric  crossing over some longitude
 
     int swe_helio_cross_ut(int ipl, double x2cross, double jd_ut, int iflag, int dir, double *jd_cross, char *serr)
 
-# function swe\_fixstar(star, tjd\_et, iflag)
+# function swe_fixstar(star, tjd_et, iflag)
 
 calculate position of a star with time in Ephemeris Time (TDT)
 
@@ -281,7 +694,7 @@ calculate position of a star with time in Ephemeris Time (TDT)
 
     int swe_fixstar(char *star, double tjd_et, int32 iflag, double *xx, char *serr);
 
-# function swe\_fixstar2(star, tjd\_et, iflag)
+# function swe_fixstar2(star, tjd_et, iflag)
 
 calculate position of a star with time in Ephemeris Time (TDT)
 
@@ -302,7 +715,7 @@ calculate position of a star with time in Ephemeris Time (TDT)
 
     int swe_fixstar2(char *star, double tjd_et, int32 iflag, double *xx, char *serr);
 
-# function swe\_fixstar\_ut(star, tjd\_ut, iflag)
+# function swe_fixstar_ut(star, tjd_ut, iflag)
 
 calculate position of a star with time in Universal Time (UT)
 
@@ -323,7 +736,7 @@ calculate position of a star with time in Universal Time (UT)
 
     int swe_fixstar_ut(char *star, double tjd_ut, int32 iflag, double *xx, char *serr);
 
-# function swe\_fixstar2\_ut(star, tjd\_ut, iflag)
+# function swe_fixstar2_ut(star, tjd_ut, iflag)
 
 calculate position of a star with time in Universal Time (UT)
 
@@ -344,7 +757,7 @@ calculate position of a star with time in Universal Time (UT)
 
     int swe_fixstar2_ut(char *star, double tjd_ut, int32 iflag, double *xx, char *serr);
 
-# function swe\_fixstar\_mag(star)
+# function swe_fixstar_mag(star)
 
 deliver magnitude of star
 
@@ -363,7 +776,7 @@ deliver magnitude of star
 
     int swe_fixstar_mag(char *star, double *mag, char *serr);
 
-# function swe\_fixstar2\_mag(star)
+# function swe_fixstar2_mag(star)
 
 deliver magnitude of star
 
@@ -382,7 +795,7 @@ deliver magnitude of star
 
     int swe_fixstar2_mag(char *star, double *mag, char *serr);
 
-# function swe\_close()
+# function swe_close()
 
 close SE and release resources
 
@@ -392,25 +805,32 @@ close SE and release resources
 
 ### C declaration
 
-void swe\_close()
+void swe_close()
 
-# function swe\_set\_ephe\_path(path)
+# function swe_set_ephe_path(path)
 
-Define the path where SE ephemeris files reside
+Configures the directory or search path for external ephemeris files.
+
+Swiss Ephemeris 3 includes built-in planetary ephemeris data covering approximately 1200 CE to 2400 CE.
+
+The SE_EPHE_PATH environment variable can override the configured path.
 
 ### Parameters
 
-    string      path        Single directory name or a list of directories, searched in sequence.
+    string|null    path    Optional ephemeris search path.
+                          Omit or pass null to use the default path.
 
-### return (none)
+### Return value
+
+    void
 
 ### C declaration
 
-void swe\_set\_ephe\_path(char \*path);
+    void swe_set_ephe_path(char *path);
 
-# function swe\_set\_jpl\_file(fname)
+# function swe_set_jpl_file(fname)
 
-Define the file name for a JPL ephemeris file, used with flag SEFLG\_JPLEPH
+Define the file name for a JPL ephemeris file, used with flag SEFLG_JPLEPH
 
 ### Parameters
 
@@ -420,9 +840,9 @@ Define the file name for a JPL ephemeris file, used with flag SEFLG\_JPLEPH
 
 ### C declaration
 
-void swe\_set\_jpl\_file(char \*fname);
+void swe_set_jpl_file(char \*fname);
 
-# function swe\_get\_planet\_name(ipl)
+# function swe_get_planet_name(ipl)
 
 get the name of a planet, asteroid or fictitious object
 
@@ -436,11 +856,11 @@ In case of error, an error message is returned instead of a planet name.
 
 ### C declaration
 
-(char \*) swe\_get\_planet\_name(int ipl, char \*spname);
+(char \*) swe_get_planet_name(int ipl, char \*spname);
 
-# function swe\_set\_topo(geolon, geolat, geoalt)
+# function swe_set_topo(geolon, geolat, geoalt)
 
-Set topocentric reference places, used with flag SEFLG\_TOPOCTR and some function
+Set topocentric reference places, used with flag SEFLG_TOPOCTR and some function
 
 ### Parameters
 
@@ -452,11 +872,11 @@ Set topocentric reference places, used with flag SEFLG\_TOPOCTR and some functio
 
 ### C declaration
 
-void swe\_set\_topo(double geolon, double geolat, double geoalt)
+void swe_set_topo(double geolon, double geolat, double geoalt)
 
-# function swe\_set\_sid\_mode(sid\_mode, t0, ayan\_t0)
+# function swe_set_sid_mode(sid_mode, t0, ayan_t0)
 
-Set one of the numerous sidereal modes, used with flag SEFLG\_SIDEREAL and some functions
+Set one of the numerous sidereal modes, used with flag SEFLG_SIDEREAL and some functions
 
 ### Parameters
 
@@ -468,9 +888,9 @@ Set one of the numerous sidereal modes, used with flag SEFLG\_SIDEREAL and some 
 
 ### C declaration
 
-void swe\_set\_sid\_mode(int32 sid\_mode, double t0, double ayan\_t0)
+void swe_set_sid_mode(int32 sid_mode, double t0, double ayan_t0)
 
-# function swe\_get\_ayanamsa (tjd\_et)
+# function swe_get_ayanamsa (tjd_et)
 
 Compute the ayanamsa without nutation.
 
@@ -482,9 +902,9 @@ Compute the ayanamsa without nutation.
 
 ### C declaration
 
-double swe\_get\_ayanamsa(double tjd\_et);
+double swe_get_ayanamsa(double tjd_et);
 
-# function swe\_get\_ayanamsa\_ex(tjd\_et, iflag)
+# function swe_get_ayanamsa_ex(tjd_et, iflag)
 
 Compute the ayanamsa with or without nutation, depending on flag.
 
@@ -502,9 +922,9 @@ Compute the ayanamsa with or without nutation, depending on flag.
 
 ### C declaration
 
-int32 swe\_get\_ayanamsa\_ex(double tjd\_et, int32 iflag, double \*daya, char \*serr);
+int32 swe_get_ayanamsa_ex(double tjd_et, int32 iflag, double \*daya, char \*serr);
 
-# function swe\_get\_ayanamsa\_ut(tjd\_ut)
+# function swe_get_ayanamsa_ut(tjd_ut)
 
 Compute the ayanamsa without nutation.
 
@@ -514,13 +934,13 @@ Compute the ayanamsa without nutation.
 
 ### return
 
-        double
+    double
 
 ### C declaration
 
-double swe\_get\_ayanamsa\_ut(double tjd\_ut);
+double swe_get_ayanamsa_ut(double tjd_ut);
 
-# function swe\_get\_ayanamsa\_ex\_ut (tjd\_ut, iflag)
+# function swe_get_ayanamsa_ex_ut (tjd_ut, iflag)
 
 Get ayanamsa value in current sidereal mode, time in UT
 
@@ -537,11 +957,11 @@ Get ayanamsa value in current sidereal mode, time in UT
 
 ### C declaration
 
-int32 swe\_get\_ayanamsa\_ex\_ut(double tjd\_ut, int32 iflag, double \*daya, char \*serr);                 
+int32 swe_get_ayanamsa_ex_ut(double tjd_ut, int32 iflag, double \*daya, char \*serr);
 
-# function swe\_get\_ayanamsa\_name (isidmode)
+# function swe_get_ayanamsa_name (isidmode)
 
-Get ayanamsa name for this  sidereal mode
+Get ayanamsa name for this sidereal mode
 
 ### Parameters
 
@@ -551,9 +971,9 @@ Get ayanamsa name for this  sidereal mode
 
 ### C declaration
 
-const char \*swe\_get\_ayanamsa\_name(int32 isidmode);
+const char \*swe_get_ayanamsa_name(int32 isidmode);
 
-# function swe\_version()
+# function swe_version()
 
 find out version number of your Swiss Ephemeris version
 
@@ -561,81 +981,94 @@ find out version number of your Swiss Ephemeris version
 
 ### return string
 
-Version information of the Swiss Ephemeris library,
-different from the version of this PHP extension.
+Version information of the Swiss Ephemeris library, different from the version of this PHP extension.
 
 ### C declaration
 
-char \*swe\_version(char\* svers);
+char \*swe_version(char\* svers);
 
-# function swe\_get\_library\_path()
+# function swe_get_denum()
+
+Returns the JPL Development Ephemeris number reported by Swiss Ephemeris.
+
+### Parameters (none)
+
+### Return value
+
+    int     Development Ephemeris number.
+
+### C declaration
+
+    int32 swe_get_denum(void);
+
+# function swe_get_library_path()
 
 Path to the SE PHP extension library file
 
 ### Parameters (none)
 
-### return 
+### return
 
-        string  path to currently used library
-
-### C declaration
-
-char \*swe\_get\_library\_path(char \*spath);
-
-# function swe\_get\_current\_file\_data (ifno)
-
-This is a function mostly for debug purposes. It is also useful to find out the time range offered by
-an asteroid file. The function should only be used directly AFTER a successful call to swe\_calc() or
-swe\_fixstar.
-
-It delivers information about the last used file, depending on parameter ifno:
-
-    ifno = 0     planet file sepl_xxx, used for Sun .. Pluto, or jpl file
-    ifno = 1     moon file semo_xxx
-    ifno = 2     main asteroid file seas_xxx  if such an object was computed
-    ifno = 3     other asteroid or planetary moon file, if such object was computed
-    ifno = 4     star file
-
-### Parameters 
-
-    int         ifno
-
-### return array
-
-    ['path']              string
-    ['tfstart']   double
-    ['tfend']             double
-    ['denum']             int
-
-    In case of error, NULL is returned.
+    string  path to currently used library
 
 ### C declaration
 
-    char * swe_get_current_file_data(int ifno, double *tfstart, double *tfend, int *denum);
+char \*swe_get_library_path(char \*spath);
 
-# function swe\_date\_conversion (year, month, day, hour, cal\_flag)
+# function swe_get_current_file_data(ifno)
 
-Converts a calendar date to julian day number tjd, with validity check for date.
-Parameter cal\_flag is a character, j or g, and not the same as the constants SE\_GREG\_CAL and
-SE\_JUL\_CAL used in swe\_juldate() and swe\_revjul()
+Returns metadata about an ephemeris file used by the last calculation.
+
+Call this function after a successful astronomical calculation.
 
 ### Parameters
 
-    int           year
-    int           month           (1..12)
-    int           day                     (1..31)
-    double        hour            UT (0.0 .. 23.99999) clock time as double
-    string        'j' or 'g' or string beginning with one of these letters
+    int    ifno    Ephemeris file index.
 
-### return value
+    0    Planetary ephemeris file or JPL file.
+    1    Obsolete separate Moon file index.
+    2    Obsolete separate main asteroid file index.
+    3    Other asteroid or planetary moon file.
+    4    Fixed-star file.
 
-    double|null    converted tjd, or in case of illegal input date, NULL.
+### Return value
+
+    ['path']       string    File path or built-in data filename.
+    ['tfstart']    float     Start Julian day of file coverage.
+    ['tfend']      float     End Julian day of file coverage.
+    ['denum']      int       Development Ephemeris number.
+
+Returns null if no metadata is available for the requested index or if the index is invalid.
 
 ### C declaration
 
-    int swe_date_conversion( int y , int m , int d , double utime, char c, double *tjd);
+    const char *swe_get_current_file_data(int ifno, double *tfstart,
+        double *tfend, int *denum);
 
-# function swe\_julday (y, m, d, hour, gregflag)
+# function swe_date_conversion(year, month, day, hour, cal_flag)
+
+Converts a calendar date to a Julian day number and validates the date.
+
+Unlike swe_julday() and swe_revjul(), this function uses a string calendar identifier rather than an integer calendar constant.
+
+### Parameters
+
+    int       year
+    int       month       1 to 12.
+    int       day         1 to 31.
+    float     hour        Decimal hours in Universal Time.
+    string    cal_flag    'g' for Gregorian, 'j' for Julian calendar.
+
+### Return value
+
+    float|null    Julian day number, or null for an invalid date.
+
+### C declaration
+
+    int swe_date_conversion(int y, int m, int d,
+        double utime, char c, double *tjd);
+
+# function swe_julday (y, m, d, hour, gregflag)
 
 Converts a calendar date to julian day number tjd, no validity check for date.
 
@@ -645,24 +1078,26 @@ Converts a calendar date to julian day number tjd, no validity check for date.
     int           month           (1..12)
     int           day                     (1..31)
     double        hour            UT (0.0 .. 23.99999) clock time as double
-    int           gregflag        SE_GREG_CAL (==1, default) or SE_JUL_CAL (==0)
+    int|null    gregflag    SE_GREG_CAL (1) or SE_JUL_CAL (0).
 
 ### return value
 
     double    converted tjd
 
+For historical PHP compatibility, an omitted calendar parameter uses the Gregorian calendar, while explicit null uses the Julian calendar.
+
 ### C declaration
 
     double swe_julday(int year, int month, int day, double hour, int gregflag); 
 
-# function swe\_revjul (jd, gregflag)
+# function swe_revjul (jd, gregflag)
 
 Converts julian day number to calendar date
 
 ### Parameters
 
     double        jd              julian day number
-    int           gregflag        SE_GREG_CAL (==1, default) or SE_JUL_CAL (==0)
+    int|null    gregflag    SE_GREG_CAL (1) or SE_JUL_CAL (0).
 
 ### return array
 
@@ -675,13 +1110,15 @@ Converts julian day number to calendar date
     ['isec']              int
     ['dsec']              double
 
+For historical PHP compatibility, an omitted calendar parameter uses the Gregorian calendar, while explicit null uses the Julian calendar.
+
 ### C declaration
 
     void swe_revjul ( double jd, int gregflag, int *jyear, int *jmon, int *jday, double *jut);
 
-# function swe\_jdet\_to\_utc (tjd\_et, gregflag)
+# function swe_jdet_to_utc (tjd_et, gregflag)
 
-Converts julian day number / time in Ephemeris time to date and time in UTC 
+Converts julian day number / time in Ephemeris time to date and time in UTC
 
 ### Parameters
 
@@ -701,9 +1138,9 @@ Converts julian day number / time in Ephemeris time to date and time in UTC
 
     void swe_jdet_to_utc (double tjd_et, int32 gregflag, int32 *iyear, int32 *imonth, int32 *iday, int32 *ihour, int32 *imin, double *dsec);
 
-# function swe\_jdut1\_to\_utc(tjd\_ut, gregflag)
+# function swe_jdut1_to_utc(tjd_ut, gregflag)
 
-Converts julian day number / time in UT to date and time in UTC 
+Converts julian day number / time in UT to date and time in UTC
 
 ### Parameters
 
@@ -723,7 +1160,7 @@ Converts julian day number / time in UT to date and time in UTC
 
     void swe_jdut1_to_utc (double tjd_ut, int32 gregflag, int32 *iyear, int32 *imonth, int32 *iday, int32 *ihour, int32 *imin, double *dsec);
 
-# function swe\_utc\_to\_jd(year, month, day, hour, min, dsec, gregflag)
+# function swe_utc_to_jd(year, month, day, hour, min, dsec, gregflag)
 
 Converts a calendar date to julian day number tjd, no validity check for date.
 
@@ -754,9 +1191,9 @@ Converts a calendar date to julian day number tjd, no validity check for date.
 
     int swe_utc_to_jd( int32 iyear, int32 imonth, int32 iday, int32 ihour, int32 imin, double dsec, int32 gregflag, double *dret, char *serr);
 
-# function swe\_utc\_time\_zone(iyear, imonth, iday, ihour, imin, dsec, d\_timezone)
+# function swe_utc_time_zone(iyear, imonth, iday, ihour, imin, dsec, d_timezone)
 
-Converts a calendar date in a zone with time offset d\_timezone into a calendar date in UT (UT1).
+Converts a calendar date in a zone with time offset d_timezone into a calendar date in UT (UT1).
 
 ### Parameters
 
@@ -781,7 +1218,7 @@ Converts a calendar date in a zone with time offset d\_timezone into a calendar 
 
     void swe_utc_time_zone( int32 iyear, int32 imonth, int32 iday, int32 ihour, int32 imin, double dsec, double d_timezone, int32 *iyear_out, int32 *imonth_out, int32 *iday_out, int32 *ihour_out, int32 *imin_out, double *dsec_out); 
 
-# function swe\_houses(tjd\_ut, geolat, geolon, hsys)
+# function swe_houses(tjd_ut, geolat, geolon, hsys)
 
 calculated house cusps for given date/time, location and house system
 
@@ -797,12 +1234,14 @@ calculated house cusps for given date/time, location and house system
     ['cusps']     array of 13 or 37 doubles
     ['ascmc']     array of 10 doubles
     ['rc']        int     return flag, < 0 in case of error
+
+An empty house-system identifier returns null.
 
 ### C declaration
 
     int swe_houses( double tjd_ut, double geolat, double geolon, int hsys, double *cusps, double *ascmc);
 
-# function swe\_houses\_ex(tjd\_ut, iflag, geolat, geolon, hsys)
+# function swe_houses_ex(tjd_ut, iflag, geolat, geolon, hsys)
 
 calculated house cusps for given date/time, location and house system
 
@@ -819,12 +1258,14 @@ calculated house cusps for given date/time, location and house system
     ['cusps']     array of 13 or 37 doubles
     ['ascmc']     array of 10 doubles
     ['rc']        int     return flag, < 0 in case of error
+
+An empty house-system identifier returns null.
 
 ### C declaration
 
     int swe_houses_ex( double tjd_ut, int iflag, double geolat, double geolon, int hsys, double *cusps, double *ascmc);
 
-# function swe\_houses\_ex2(tjd\_ut, iflag, geolat, geolon, hsys)
+# function swe_houses_ex2(tjd_ut, iflag, geolat, geolon, hsys)
 
 calculated house cusps for given date/time, location and house system
 
@@ -845,11 +1286,13 @@ calculated house cusps for given date/time, location and house system
     ['rc']                        int     return flag, < 0 in case of error
     ['serr']                      string
 
+An empty house-system identifier returns null.
+
 ### C declaration
 
     int swe_houses_ex2( double tjd_ut, int iflag, double geolat, double geolon, int hsys, double *cusps, double *ascmc, double *cusp_speed, double *ascmc_speed, char *serr);
 
-# function swe\_houses\_armc(armc, geolat, eps, hsys)
+# function swe_houses_armc(armc, geolat, eps, hsys)
 
 calculated house cusps for given armc, latitude, obliquity and house system
 
@@ -866,11 +1309,13 @@ calculated house cusps for given armc, latitude, obliquity and house system
     ['ascmc']     array of 10 doubles
     ['rc']        int     return flag, < 0 in case of error
 
+An empty house-system identifier returns null.
+
 ### C declaration
 
     int swe_houses_armc( double armc, double geolat, double eps, int hsys, double *cusps, double *ascmc);
 
-# function swe\_houses\_armc\_ex2(armc, geolat, eps, hsys)
+# function swe_houses_armc_ex2(armc, geolat, eps, hsys)
 
 calculated house cusps for given armc, latitude, obliquity and house system
 
@@ -890,11 +1335,13 @@ calculated house cusps for given armc, latitude, obliquity and house system
     ['rc']                        int     return flag, < 0 in case of error
     ['serr']                      string
 
+An empty house-system identifier returns null.
+
 ### C declaration
 
     int swe_houses_armc_ex2( double armc, double geolat, double eps, int hsys, double *cusps, double *ascmc, double *cusp_speed, double *ascmc_speed, char *serr);
 
-# function swe\_house\_pos(armc, geolat, eps, hsys, xpin0, xpin1)
+# function swe_house_pos(armc, geolat, eps, hsys, xpin0, xpin1)
 
 calculated house position of object for given armc, latitude, obliquity and house system
 
@@ -909,17 +1356,19 @@ calculated house position of object for given armc, latitude, obliquity and hous
 
 ### return value
 
-        double          house position
+    double          house position
 
-        or, in case of error
+    or, in case of error
 
-        string          error message
+    string          error message
+
+An empty house-system identifier returns null.
 
 ### C declaration
 
     double swe_house_pos(double armc, double geolat, double eps, int hsys, double *xpin, char *serr)
 
-# function swe\_house\_name(hsys)
+# function swe_house_name(hsys)
 
 Get the name of a house system
 
@@ -929,15 +1378,17 @@ Get the name of a house system
 
 ### return value
 
-        string          name of house system
+    string          name of house system
 
-        or fail if system unknown.
+    or fail if system unknown.
+
+An empty house-system identifier returns null.
 
 ### C declaration
 
     char *swe_house_name(int hsys)
 
-# function swe\_gauquelin\_sector(tjd\_ut, ipl, starname, iflag, imeth, geolon, geolat, geoalt, atpress, attemp)
+# function swe_gauquelin_sector(tjd_ut, ipl, starname, iflag, imeth, geolon, geolat, geoalt, atpress, attemp)
 
 finds the gauquelin sector position of a planet or fixed star at given date/time (UT)
 
@@ -955,27 +1406,21 @@ finds the gauquelin sector position of a planet or fixed star at given date/time
     double                atpress         atmospheric pressure
     double                attemp          atmospheric temperature
 
-### return array
-      rc => (int)            ERR or OK 
-      serr    => (string)         Error string, on error only
+### return array rc =\> (int) ERR or OK serr =\> (string) Error string, on error only
 
-        in case of success;
-      star    => (string)         Corrected star name, if input starname was given
-      gsect    => (double) 
+      in case of success;
+    star    => (string)         Corrected star name, if input starname was given
+    gsect    => (double) 
 
 ### C declaration
 
     int swe_gauquelin_sector(double t_ut, int32 ipl, char *starname, int32 iflag, int32 imeth, double *geopos, double atpress, double attemp, double *dgsect, char *serr);
 
-# function swe\_sol\_eclipse\_where(tjd\_ut, iflag);
+# function swe_sol_eclipse_where(tjd_ut, iflag);
 
-Finds the place on earth where the solar eclipse is maximal at a given
-time. 
+Finds the place on earth where the solar eclipse is maximal at a given time.
 
-Algorithm for the central line is taken from Montenbruck, pp. 179ff.,
-with the exception, that we consider refraction for the maxima of
-partial and noncentral eclipses.
-Geographical positions are referred to sea level / the mean ellipsoid.
+Algorithm for the central line is taken from Montenbruck, pp. 179ff., with the exception, that we consider refraction for the maxima of partial and noncentral eclipses. Geographical positions are referred to sea level / the mean ellipsoid.
 
 Errors:
 
@@ -998,43 +1443,42 @@ Errors:
 
 ### return array
 
-      retflag => (int)            ERR or eclipse type
-                 
-                 Function returns as 'retflag':
-                 -1 (ERR)     on error (e.g. if swe_calc() for sun or moon fails)
-                 0            if there is no solar eclipse at tjd
-                 SE_ECL_TOTAL
-                 SE_ECL_ANNULAR
-                 SE_ECL_TOTAL | SE_ECL_CENTRAL
-                 SE_ECL_TOTAL | SE_ECL_NONCENTRAL
-                 SE_ECL_ANNULAR | SE_ECL_CENTRAL
-                 SE_ECL_ANNULAR | SE_ECL_NONCENTRAL
-                 SE_ECL_PARTIAL
+    retflag => (int)            ERR or eclipse type
+               
+               Function returns as 'retflag':
+               -1 (ERR)     on error (e.g. if swe_calc() for sun or moon fails)
+               0            if there is no solar eclipse at tjd
+               SE_ECL_TOTAL
+               SE_ECL_ANNULAR
+               SE_ECL_TOTAL | SE_ECL_CENTRAL
+               SE_ECL_TOTAL | SE_ECL_NONCENTRAL
+               SE_ECL_ANNULAR | SE_ECL_CENTRAL
+               SE_ECL_ANNULAR | SE_ECL_NONCENTRAL
+               SE_ECL_PARTIAL
 
-      serr    => (string)         Error string, on error only
-      geopos  => array of 2 doubles, geogr. position where eclipse is maximal
-      attr    => array of 11 double:
-                 attr[0]        fraction of solar diameter covered by moon (magnitude)
-                 attr[1]        ratio of lunar diameter to solar one
-                 attr[2]        fraction of solar disc covered by moon (obscuration)
-                 attr[3]      diameter of core shadow in km
-                 attr[4]        azimuth of sun at tjd
-                 attr[5]        true altitude of sun above horizon at tjd
-                 attr[6]        apparent altitude of sun above horizon at tjd
-                 attr[7]        angular distance of moon from sun in degrees
-                 attr[8]        magnitude acc. to NASA;
-                                          = attr[0] for partial and attr[1] for annular and total eclipses
-                 attr[9]        saros series number
-                 attr[10]       saros series member number
+    serr    => (string)         Error string, on error only
+    geopos  => array of 2 doubles, geogr. position where eclipse is maximal
+    attr    => array of 11 double:
+               attr[0]        fraction of solar diameter covered by moon (magnitude)
+               attr[1]        ratio of lunar diameter to solar one
+               attr[2]        fraction of solar disc covered by moon (obscuration)
+               attr[3]      diameter of core shadow in km
+               attr[4]        azimuth of sun at tjd
+               attr[5]        true altitude of sun above horizon at tjd
+               attr[6]        apparent altitude of sun above horizon at tjd
+               attr[7]        angular distance of moon from sun in degrees
+               attr[8]        magnitude acc. to NASA;
+                                        = attr[0] for partial and attr[1] for annular and total eclipses
+               attr[9]        saros series number
+               attr[10]       saros series member number
 
 ### C declaration
 
-        int  swe_sol_eclipse_where( double tjd_ut, int32 ifl, double *geopos, double *attr, char *serr) 
+    int  swe_sol_eclipse_where( double tjd_ut, int32 ifl, double *geopos, double *attr, char *serr) 
 
-# function swe\_lun\_occult\_where(tjd\_ut, ipl, star, iflag);
+# function swe_lun_occult_where(tjd_ut, ipl, star, iflag);
 
-Finds the place on earth where the occultation is maximal at a given
-time. 
+Finds the place on earth where the occultation is maximal at a given time.
 
 ### Parameters
 
@@ -1045,27 +1489,27 @@ time.
 
 ### return array
 
-      retflag => (int)            ERR or eclipse type
-                  There are the following eclipse types for lunar eclipses:
-                  SE_ECL_TOTAL, SE_ECL_PARTIAL, SE_ECL_PENUMBRAL
-      serr    => (string)         Error string, on error only
-      star    => (string)         Corrected star name
-      geopos  => array of 2 doubles, geogr. position where eclipse is maximal
-      attr    => array of 8 double:
-                attr[0] fraction of object's diameter covered by moon (magnitude)
-                attr[1] ratio of lunar diameter to object's diameter
-                attr[2] fraction of object's disc covered by moon (obscuration)
-                attr[3] diameter of core shadow in km
-                attr[4] azimuth of object at tjd
-                attr[5] true altitude of object above horizon at tjd
-                attr[6] apparent altitude of object above horizon at tjd
-                attr[7] angular distance of moon from object in degrees
+    retflag => (int)            ERR or eclipse type
+                There are the following eclipse types for lunar eclipses:
+                SE_ECL_TOTAL, SE_ECL_PARTIAL, SE_ECL_PENUMBRAL
+    serr    => (string)         Error string, on error only
+    star    => (string)         Corrected star name
+    geopos  => array of 2 doubles, geogr. position where eclipse is maximal
+    attr    => array of 8 double:
+              attr[0] fraction of object's diameter covered by moon (magnitude)
+              attr[1] ratio of lunar diameter to object's diameter
+              attr[2] fraction of object's disc covered by moon (obscuration)
+              attr[3] diameter of core shadow in km
+              attr[4] azimuth of object at tjd
+              attr[5] true altitude of object above horizon at tjd
+              attr[6] apparent altitude of object above horizon at tjd
+              attr[7] angular distance of moon from object in degrees
 
 ### C declaration
 
     int swe_lun_occult_where(double tjd, int32 ipl, char *starname, int32 ifl, double *geopos, double *attr, char *serr);
 
-# function swe\_sol\_eclipse\_how(tjd\_ut, iflag, geolng, geolat, geoalt);
+# function swe_sol_eclipse_how(tjd_ut, iflag, geolng, geolat, geoalt);
 
 Computes attributes of a solar eclipse for given tjd, geo. longitude, geo. latitude, and geo. height.
 
@@ -1079,32 +1523,32 @@ Computes attributes of a solar eclipse for given tjd, geo. longitude, geo. latit
 
 ### return array
 
-      retflag => (int)            ERR or eclipse type
-                 SE_ECL_TOTAL or SE_ECL_ANNULAR or SE_ECL_PARTIAL
-         SE_ECL_NONCENTRAL, 
-             if 0, no eclipse is visible at geogr. position.
+    retflag => (int)            ERR or eclipse type
+               SE_ECL_TOTAL or SE_ECL_ANNULAR or SE_ECL_PARTIAL
+       SE_ECL_NONCENTRAL, 
+           if 0, no eclipse is visible at geogr. position.
 
-      serr    => (string)         Error string, on error only
-          attr   => array of 11 double,
-                 attr[0]        fraction of solar diameter covered by moon;
-                                            with total/annular eclipses, it results in magnitude acc. to IMCCE.
-                 attr[1]        ratio of lunar diameter to solar one
-                 attr[2]        fraction of solar disc covered by moon (obscuration)
-                 attr[3]        diameter of core shadow in km
-                 attr[4]        azimuth of sun at tjd
-                 attr[5]        true altitude of sun above horizon at tjd
-                 attr[6]        apparent altitude of sun above horizon at tjd
-                 attr[7]        elongation of moon in degrees
-                 attr[8]        magnitude acc. to NASA;
-                                            = attr[0] for partial and attr[1] for annular and total eclipses
-                 attr[9]        saros series number
-                 attr[10]       saros series member number
+    serr    => (string)         Error string, on error only
+        attr   => array of 11 double,
+               attr[0]        fraction of solar diameter covered by moon;
+                                          with total/annular eclipses, it results in magnitude acc. to IMCCE.
+               attr[1]        ratio of lunar diameter to solar one
+               attr[2]        fraction of solar disc covered by moon (obscuration)
+               attr[3]        diameter of core shadow in km
+               attr[4]        azimuth of sun at tjd
+               attr[5]        true altitude of sun above horizon at tjd
+               attr[6]        apparent altitude of sun above horizon at tjd
+               attr[7]        elongation of moon in degrees
+               attr[8]        magnitude acc. to NASA;
+                                          = attr[0] for partial and attr[1] for annular and total eclipses
+               attr[9]        saros series number
+               attr[10]       saros series member number
 
 ### C declaration
 
-        int swe_sol_eclipse_how( double tjd_ut, int32 ifl, double *geopos, double *attr, char *serr)
+    int swe_sol_eclipse_how( double tjd_ut, int32 ifl, double *geopos, double *attr, char *serr)
 
-# function swe\_sol\_eclipse\_when\_loc(tjd\_start, iflag, geopos\[0\], geopos\[1\], geopos\[2\], backw);
+# function swe_sol_eclipse_when_loc(tjd_start, iflag, geopos\[0\], geopos\[1\], geopos\[2\], backw);
 
 When and how is the next solar eclipse at a given geographical position?
 
@@ -1119,48 +1563,46 @@ When and how is the next solar eclipse at a given geographical position?
 
 ### return array
 
-      retflag => (int)            ERR or eclipse type
-                 SE_ECL_TOTAL or SE_ECL_ANNULAR or SE_ECL_PARTIAL
-         SE_ECL_VISIBLE, 
-                 SE_ECL_MAX_VISIBLE, 
-                 SE_ECL_1ST_VISIBLE, SE_ECL_2ND_VISIBLE
-                 SE_ECL_3ST_VISIBLE, SE_ECL_4ND_VISIBLE
+    retflag => (int)            ERR or eclipse type
+               SE_ECL_TOTAL or SE_ECL_ANNULAR or SE_ECL_PARTIAL
+       SE_ECL_VISIBLE, 
+               SE_ECL_MAX_VISIBLE, 
+               SE_ECL_1ST_VISIBLE, SE_ECL_2ND_VISIBLE
+               SE_ECL_3ST_VISIBLE, SE_ECL_4ND_VISIBLE
 
-      serr    => (string)         Error string, on error only
-      tret    => array of 7 double:
-                 tret[0]        time of maximum eclipse
-                 tret[1]        time of first contact
-                 tret[2]        time of second contact
-                 tret[3]        time of third contact
-                 tret[4]        time of forth contact
-                 tret[5]        time of sun rise between first and forth contact
-                 tret[6]        time of sun set beween first and forth contact
-          attr   => array of 11 double,
-                 attr[0]        fraction of solar diameter covered by moon;
-                                            with total/annular eclipses, it results in magnitude acc. to IMCCE.
-                 attr[1]        ratio of lunar diameter to solar one
-                 attr[2]        fraction of solar disc covered by moon (obscuration)
-                 attr[3]        diameter of core shadow in km
-                 attr[4]        azimuth of sun at tjd
-                 attr[5]        true altitude of sun above horizon at tjd
-                 attr[6]        apparent altitude of sun above horizon at tjd
-                 attr[7]        elongation of moon in degrees
-                 attr[8]        magnitude acc. to NASA;
-                                            = attr[0] for partial and attr[1] for annular and total eclipses
-                 attr[9]        saros series number
-                 attr[10]       saros series member number
+    serr    => (string)         Error string, on error only
+    tret    => array of 7 double:
+               tret[0]        time of maximum eclipse
+               tret[1]        time of first contact
+               tret[2]        time of second contact
+               tret[3]        time of third contact
+               tret[4]        time of forth contact
+               tret[5]        time of sun rise between first and forth contact
+               tret[6]        time of sun set beween first and forth contact
+        attr   => array of 11 double,
+               attr[0]        fraction of solar diameter covered by moon;
+                                          with total/annular eclipses, it results in magnitude acc. to IMCCE.
+               attr[1]        ratio of lunar diameter to solar one
+               attr[2]        fraction of solar disc covered by moon (obscuration)
+               attr[3]        diameter of core shadow in km
+               attr[4]        azimuth of sun at tjd
+               attr[5]        true altitude of sun above horizon at tjd
+               attr[6]        apparent altitude of sun above horizon at tjd
+               attr[7]        elongation of moon in degrees
+               attr[8]        magnitude acc. to NASA;
+                                          = attr[0] for partial and attr[1] for annular and total eclipses
+               attr[9]        saros series number
+               attr[10]       saros series member number
 
 ### C declaration
 
-        int swe_sol_eclipse_when_loc(double tjd_start, int32 ifl, double *geopos, double *tret, double *attr, int32 backward, char *serr)
+    int swe_sol_eclipse_when_loc(double tjd_start, int32 ifl, double *geopos, double *tret, double *attr, int32 backward, char *serr)
 
-# function swe\_lun\_occult\_when\_loc(tjd\_ut, ipl, star, iflag, geopos\[0\], geopos\[1\], geopos\[2\], backw);
+# function swe_lun_occult_when_loc(tjd_ut, ipl, star, iflag, geopos\[0\], geopos\[1\], geopos\[2\], backw);
 
-Finds the next occultation of a celestial body (ipl or star) by the moon,
-for a given place on earth.  
+Finds the next occultation of a celestial body (ipl or star) by the moon, for a given place on earth.
 
-There are the following eclipse types for lunar eclipses:
-SE\_ECL\_TOTAL, SE\_ECL\_PARTIAL, SE\_ECL\_PENUMBRAL
+There are the following eclipse types for lunar eclipses: SE_ECL_TOTAL, SE_ECL_PARTIAL, SE_ECL_PENUMBRAL
 
 ### Parameters
 
@@ -1183,37 +1625,37 @@ SE\_ECL\_TOTAL, SE\_ECL\_PARTIAL, SE\_ECL\_PENUMBRAL
 
 ### return array
 
-      retflag => (int)            ERR or eclipse type
-      serr    => (string)         Error string, on error only
-      star    => (string)         Corrected star name, if input parameter is not null.
-      tret    => array of 10 double:
-                  tret[0] time of maximum eclipse
-                  tret[1]
-                  tret[2] time of partial phase begin (indices consistent with solar eclipses)
-                  tret[3] time of partial phase end
-                  tret[4] time of totality begin
-                  tret[5] time of totality end
-                  tret[6] time of penumbral phase begin
-                  tret[7] time of penumbral phase end
-                  tret[8] time of moonrise, if it occurs during the eclipse
-                  tret[9] time of moonset, if it occurs during the eclipse
-          attr   => array of 20 double, not all are used
-           attr[0] umbral magnitude at tjd
-           attr[1] penumbral magnitude
-           attr[4] azimuth of moon at tjd
-           attr[5] true altitude of moon above horizon at tjd
-           attr[6] apparent altitude of moon above horizon at tjd
-           attr[7] distance of moon from opposition in degrees
-           attr[8] umbral magnitude at tjd (= attr[0])
-           attr[9] saros series number (if available; otherwise -99999999)
-           attr[10] saros series member number (if available; otherwise -99999999) 
+    retflag => (int)            ERR or eclipse type
+    serr    => (string)         Error string, on error only
+    star    => (string)         Corrected star name, if input parameter is not null.
+    tret    => array of 10 double:
+                tret[0] time of maximum eclipse
+                tret[1]
+                tret[2] time of partial phase begin (indices consistent with solar eclipses)
+                tret[3] time of partial phase end
+                tret[4] time of totality begin
+                tret[5] time of totality end
+                tret[6] time of penumbral phase begin
+                tret[7] time of penumbral phase end
+                tret[8] time of moonrise, if it occurs during the eclipse
+                tret[9] time of moonset, if it occurs during the eclipse
+        attr   => array of 20 double, not all are used
+         attr[0] umbral magnitude at tjd
+         attr[1] penumbral magnitude
+         attr[4] azimuth of moon at tjd
+         attr[5] true altitude of moon above horizon at tjd
+         attr[6] apparent altitude of moon above horizon at tjd
+         attr[7] distance of moon from opposition in degrees
+         attr[8] umbral magnitude at tjd (= attr[0])
+         attr[9] saros series number (if available; otherwise -99999999)
+         attr[10] saros series member number (if available; otherwise -99999999) 
 
 ### C declaration
 
     int swe_lun_occult_when_loc(double tjd_start, int32 ipl, char *starname, int32 ifl,
          double *geopos, double *tret, double *attr, int32 backward, char *serr)
 
-# function swe\_sol\_eclipse\_when\_glob(tjd\_start, iflag, ifltype, backw);
+# function swe_sol_eclipse_when_glob(tjd_start, iflag, ifltype, backw);
 
 When is the next solar eclipse anywhere on earth?
 
@@ -1226,34 +1668,32 @@ When is the next solar eclipse anywhere on earth?
 
 ### return array
 
-      retflag => (int)            ERR or eclipse type
-                returns SE_ECL_TOTAL or SE_ECL_ANNULAR or SE_ECL_PARTIAL or SE_ECL_ANNULAR_TOTAL
-                                SE_ECL_CENTRAL
-                                SE_ECL_NONCENTRAL
-      serr    => (string)         Error string, on error only
-      tret    => array of 8 double:
-        tret[0] time of maximum eclipse
-        tret[1] time, when eclipse takes place at local apparent noon
-                tret[2] time of eclipse begin
-                tret[3] time of eclipse end
-                tret[4] time of totality begin
-                tret[5] time of totality end
-                tret[6] time of center line begin
-                tret[7] time of center line end
-                tret[8] Unused/not implemented.
-                tret[9] Unused/not implemented.
+    retflag => (int)            ERR or eclipse type
+              returns SE_ECL_TOTAL or SE_ECL_ANNULAR or SE_ECL_PARTIAL or SE_ECL_ANNULAR_TOTAL
+                              SE_ECL_CENTRAL
+                              SE_ECL_NONCENTRAL
+    serr    => (string)         Error string, on error only
+    tret    => array of 8 double:
+      tret[0] time of maximum eclipse
+      tret[1] time, when eclipse takes place at local apparent noon
+              tret[2] time of eclipse begin
+              tret[3] time of eclipse end
+              tret[4] time of totality begin
+              tret[5] time of totality end
+              tret[6] time of center line begin
+              tret[7] time of center line end
+              tret[8] Unused/not implemented.
+              tret[9] Unused/not implemented.
 
 ### C declaration
 
     int swe_sol_eclipse_when_glob(double tjd_start, int32 ifl, int32 ifltype, double *tret, int32 backward, char *serr)
 
-# function swe\_lun\_occult\_when\_glob(tjd\_ut, ipl, star, iflag, ifltype, backw);
+# function swe_lun_occult_when_glob(tjd_ut, ipl, star, iflag, ifltype, backw);
 
-Finds the next occultation of a celestial body (ipl or star) by the moon,
-no matter where on earth.
+Finds the next occultation of a celestial body (ipl or star) by the moon, no matter where on earth.
 
-There are the following eclipse types for lunar eclipses:
-SE\_ECL\_TOTAL, SE\_ECL\_PARTIAL, SE\_ECL\_PENUMBRAL
+There are the following eclipse types for lunar eclipses: SE_ECL_TOTAL, SE_ECL_PARTIAL, SE_ECL_PENUMBRAL
 
 ### Parameters
 
@@ -1266,30 +1706,29 @@ SE\_ECL\_TOTAL, SE\_ECL\_PARTIAL, SE\_ECL\_PENUMBRAL
 
 ### return array
 
-      retflag => (int)            ERR or eclipse type
-      serr    => (string)         Error string, on error only
-      star    => (string)         Corrected star name, if input parameter is not null.
-      geopos  => array of 2 doubles, geogr. position where eclipse is maximal
-      tret    => array of 8 double:
-                tret[0] Time of maximum occultation (UT)
-                tret[1] time, when eclipse takes place at local apparent noon
-                tret[2] time of eclipse begin
-                tret[3] time of eclipse end
-                tret[4] time of totality begin
-                tret[5] time of totality end
-                tret[6] time of center line begin
-                tret[7] time of center line end
+    retflag => (int)            ERR or eclipse type
+    serr    => (string)         Error string, on error only
+    star    => (string)         Corrected star name, if input parameter is not null.
+    geopos  => array of 2 doubles, geogr. position where eclipse is maximal
+    tret    => array of 8 double:
+              tret[0] Time of maximum occultation (UT)
+              tret[1] time, when eclipse takes place at local apparent noon
+              tret[2] time of eclipse begin
+              tret[3] time of eclipse end
+              tret[4] time of totality begin
+              tret[5] time of totality end
+              tret[6] time of center line begin
+              tret[7] time of center line end
 
 ### C declaration
 
     int swe_lun_occult_when_glob( double tjd_start, int32 ipl, char *starname, int32 ifl, int32 ifltype, double *tret, int32 backward, char *serr)
 
-# function swe\_lun\_eclipse\_how(tjd\_ut, iflag, geopos\[0\], geopos\[1\], geopos\[2\]);
+# function swe_lun_eclipse_how(tjd_ut, iflag, geopos\[0\], geopos\[1\], geopos\[2\]);
 
 Computes attributes of a lunar eclipse for given tjd and geopos
 
-There are the following eclipse types for lunar eclipses:
-SE\_ECL\_TOTAL, SE\_ECL\_PARTIAL, SE\_ECL\_PENUMBRAL
+There are the following eclipse types for lunar eclipses: SE_ECL_TOTAL, SE_ECL_PARTIAL, SE_ECL_PENUMBRAL
 
 ### Parameters
 
@@ -1309,29 +1748,28 @@ SE\_ECL\_TOTAL, SE\_ECL\_PARTIAL, SE\_ECL\_PENUMBRAL
 
 ### return array
 
-      retflag => (int)            ERR or eclipse type, 0 if no eclipse
-          serr   => (string)  in case of error
-          attr   => array of 20 double, not all are used
-           attr[0] umbral magnitude at tjd
-           attr[1] penumbral magnitude
-           attr[4] azimuth of moon at tjd
-           attr[5] true altitude of moon above horizon at tjd
-           attr[6] apparent altitude of moon above horizon at tjd
-           attr[7] distance of moon from opposition in degrees
-           attr[8] umbral magnitude at tjd (= attr[0])
-           attr[9] saros series number (if available; otherwise -99999999)
-           attr[10] saros series member number (if available; otherwise -99999999) 
+    retflag => (int)            ERR or eclipse type, 0 if no eclipse
+        serr   => (string)  in case of error
+        attr   => array of 20 double, not all are used
+         attr[0] umbral magnitude at tjd
+         attr[1] penumbral magnitude
+         attr[4] azimuth of moon at tjd
+         attr[5] true altitude of moon above horizon at tjd
+         attr[6] apparent altitude of moon above horizon at tjd
+         attr[7] distance of moon from opposition in degrees
+         attr[8] umbral magnitude at tjd (= attr[0])
+         attr[9] saros series number (if available; otherwise -99999999)
+         attr[10] saros series member number (if available; otherwise -99999999) 
 
 ### C declaration
 
     int int32 CALL_CONV swe_lun_eclipse_how( double tjd_ut, int32 ifl, double *geopos, double *attr, char *serr)
 
-# function swe\_lun\_eclipse\_when(tjd\_ut, iflag, ifltype, backw);
+# function swe_lun_eclipse_when(tjd_ut, iflag, ifltype, backw);
 
-When is the next lunar eclipse?  
+When is the next lunar eclipse?
 
-There are the following eclipse types for lunar eclipses:
-SE\_ECL\_TOTAL, SE\_ECL\_PARTIAL, SE\_ECL\_PENUMBRAL
+There are the following eclipse types for lunar eclipses: SE_ECL_TOTAL, SE_ECL_PARTIAL, SE_ECL_PENUMBRAL
 
 ### Parameters
 
@@ -1342,28 +1780,27 @@ SE\_ECL\_TOTAL, SE\_ECL\_PARTIAL, SE\_ECL\_PENUMBRAL
 
 ### return array
 
-      retflag => (int)            ERR or eclipse type
-      serr    => (string)         Error string, on error only
-      tret    => array of 8 double:
-        tret[0] time of maximum eclipse
-        tret[1] (unused ?)
-        tret[2] time of partial phase begin (indices consistent with solar eclipses)
-        tret[3] time of partial phase end
-        tret[4] time of totality begin
-        tret[5] time of totality end
-        tret[6] time of penumbral phase begin
-        tret[7] time of penumbral phase end
+    retflag => (int)            ERR or eclipse type
+    serr    => (string)         Error string, on error only
+    tret    => array of 8 double:
+      tret[0] time of maximum eclipse
+      tret[1] (unused ?)
+      tret[2] time of partial phase begin (indices consistent with solar eclipses)
+      tret[3] time of partial phase end
+      tret[4] time of totality begin
+      tret[5] time of totality end
+      tret[6] time of penumbral phase begin
+      tret[7] time of penumbral phase end
 
 ### C declaration
 
     int swe_lun_eclipse_when(double tjd_start, int32 ifl, int32 ifltype, double *tret, int32 backward, char *serr);
 
-# function swe\_lun\_eclipse\_when\_loc(tjd\_start, iflag, geopos\[0\], geopos\[1\], geopos\[2\], backw);
+# function swe_lun_eclipse_when_loc(tjd_start, iflag, geopos\[0\], geopos\[1\], geopos\[2\], backw);
 
-When is the next lunar eclipse, observable at a geographic position? 
+When is the next lunar eclipse, observable at a geographic position?
 
-There are the following eclipse types for lunar eclipses:
-SE\_ECL\_TOTAL, SE\_ECL\_PARTIAL, SE\_ECL\_PENUMBRAL
+There are the following eclipse types for lunar eclipses: SE_ECL_TOTAL, SE_ECL_PARTIAL, SE_ECL_PENUMBRAL
 
 ### Parameters
 
@@ -1376,35 +1813,35 @@ SE\_ECL\_TOTAL, SE\_ECL\_PARTIAL, SE\_ECL\_PENUMBRAL
 
 ### return array
 
-      retflag => (int)            ERR or eclipse type
-      serr    => (string)         Error string, on error only
-      tret    => array of 10 double:
-                  tret[0] time of maximum eclipse
-                  tret[1] (unused ?)
-                  tret[2] time of partial phase begin (indices consistent with solar eclipses)
-                  tret[3] time of partial phase end
-                  tret[4] time of totality begin
-                  tret[5] time of totality end
-                  tret[6] time of penumbral phase begin
-                  tret[7] time of penumbral phase end
-                  tret[8] time of moonrise, if it occurs during the eclipse
-                  tret[9] time of moonset, if it occurs during the eclipse
-          attr   => array of 11 double, not all are used
-           attr[0] umbral magnitude at tjd
-           attr[1] penumbral magnitude
-           attr[4] azimuth of moon at tjd
-           attr[5] true altitude of moon above horizon at tjd
-           attr[6] apparent altitude of moon above horizon at tjd
-           attr[7] distance of moon from opposition in degrees
-           attr[8] umbral magnitude at tjd (= attr[0])
-           attr[9] saros series number (if available; otherwise -99999999)
-           attr[10] saros series member number (if available; otherwise -99999999) 
+    retflag => (int)            ERR or eclipse type
+    serr    => (string)         Error string, on error only
+    tret    => array of 10 double:
+                tret[0] time of maximum eclipse
+                tret[1] (unused ?)
+                tret[2] time of partial phase begin (indices consistent with solar eclipses)
+                tret[3] time of partial phase end
+                tret[4] time of totality begin
+                tret[5] time of totality end
+                tret[6] time of penumbral phase begin
+                tret[7] time of penumbral phase end
+                tret[8] time of moonrise, if it occurs during the eclipse
+                tret[9] time of moonset, if it occurs during the eclipse
+        attr   => array of 11 double, not all are used
+         attr[0] umbral magnitude at tjd
+         attr[1] penumbral magnitude
+         attr[4] azimuth of moon at tjd
+         attr[5] true altitude of moon above horizon at tjd
+         attr[6] apparent altitude of moon above horizon at tjd
+         attr[7] distance of moon from opposition in degrees
+         attr[8] umbral magnitude at tjd (= attr[0])
+         attr[9] saros series number (if available; otherwise -99999999)
+         attr[10] saros series member number (if available; otherwise -99999999) 
 
 ### C declaration
 
     int swe_lun_eclipse_when_loc(double tjd_start, int32 ifl, double *geopos, double *tret, double *attr, int32 backward, char *serr);
 
-# function swe\_pheno(tjd\_et, ipl, iflag)
+# function swe_pheno(tjd_et, ipl, iflag)
 
 function calculates planetary phenomena
 
@@ -1416,22 +1853,22 @@ function calculates planetary phenomena
 
 ### return array
 
-      retflag => (int)            ERR or used iflag bits
+    retflag => (int)            ERR or used iflag bits
 
-      serr    => (string)         Error string, on error only
-          attr   => array of 6 double,
-                attr[0] = phase angle (earth-planet-sun)
-                attr[1] = phase (illumined fraction of disc)
-                attr[2] = elongation of planet
-                attr[3] = apparent diameter of disc
-                attr[4] = apparent magnitude
-                attr[5] = geocentric horizontal parallax (Moon)
+    serr    => (string)         Error string, on error only
+        attr   => array of 6 double,
+              attr[0] = phase angle (earth-planet-sun)
+              attr[1] = phase (illumined fraction of disc)
+              attr[2] = elongation of planet
+              attr[3] = apparent diameter of disc
+              attr[4] = apparent magnitude
+              attr[5] = geocentric horizontal parallax (Moon)
 
 ### C declaration
 
     int swe_pheno(double tjd_et, int32 ipl, int32 iflag, double *attr, char *serr)
 
-# function swe\_pheno\_ut(tjd\_ut, ipl, iflag)
+# function swe_pheno_ut(tjd_ut, ipl, iflag)
 
 function calculates planetary phenomena
 
@@ -1443,22 +1880,22 @@ function calculates planetary phenomena
 
 ### return array
 
-      retflag => (int)            ERR or used iflag bits
+    retflag => (int)            ERR or used iflag bits
 
-      serr    => (string)         Error string, on error only
-          attr   => array of 6 double,
-                attr[0] = phase angle (earth-planet-sun)
-                attr[1] = phase (illumined fraction of disc)
-                attr[2] = elongation of planet
-                attr[3] = apparent diameter of disc
-                attr[4] = apparent magnitude
-                attr[5] = geocentric horizontal parallax (Moon)
+    serr    => (string)         Error string, on error only
+        attr   => array of 6 double,
+              attr[0] = phase angle (earth-planet-sun)
+              attr[1] = phase (illumined fraction of disc)
+              attr[2] = elongation of planet
+              attr[3] = apparent diameter of disc
+              attr[4] = apparent magnitude
+              attr[5] = geocentric horizontal parallax (Moon)
 
 ### C declaration
 
     int swe_pheno_ut(double tjd_ut, int32 ipl, int32 iflag, double *attr, char *serr)
 
-# function swe\_refrac(inalt, atpress, attemp, calc\_flag)
+# function swe_refrac(inalt, atpress, attemp, calc_flag)
 
 Transforms apparent to true altitude and vice-versa.
 
@@ -1477,51 +1914,61 @@ Transforms apparent to true altitude and vice-versa.
 
     double swe_refrac(double inalt, double atpress, double attemp, int32 calc_flag)
 
-# function swe\_refrac\_extended(inalt, geoalt, atpress, attemp, lapse\_rate, calc\_flag)
+# function swe_refrac_extended(inalt, geoalt, atpress, attemp, lapse_rate, calc_flag)
 
-Transforms apparent to true altitude and vice-versa.
-
-This function was created thanks to and with the help of the
-archaeoastronomer Victor Reijs.
-
-It is more correct and more skilled than the old function swe\_refrac():
- - it allows correct calculation of refraction for altitudes above sea > 0,
-   where the ideal horizon and planets that are visible may have a 
-   negative height. (for swe\_refrac(), negative apparent heights do not 
-   exist!)
- - it allows to manipulate the refraction constant
+Converts apparent altitude to true altitude or vice versa, accounting for atmospheric refraction and observer altitude.
 
 ### Parameters
 
-    double        inalt           altitude of object in degrees 
-    double        geoalt      altitude of observer above sea level in meters 
-    double        atpress         atmospheric pressure (hectopascal)
-    double        attemp          atmospheric temperature °C
-    double        lapse_rate  (dT/dh) [deg K/m]
-    int       calc_flag   either SE_APP_TO_TRUE or  SE_TRUE_TO_APP
+    float    inalt       Input altitude in degrees.
+    float    geoalt      Observer altitude above sea level in metres.
+    float    atpress     Atmospheric pressure in hPa.
+    float    attemp      Atmospheric temperature in degrees Celsius.
+    float    lapse_rate  Temperature lapse rate in K/m.
+    int      calc_flag   SE_APP_TO_TRUE or SE_TRUE_TO_APP.
 
-### return array
+### Return array
 
-    ['rc']        int return code
-    [0..3]         array of 4 doubles: 
-          [0] true altitude, if possible; otherwise input value
-          [1] apparent altitude, if possible; otherwise input value
-          [2] refraction
-          [3] dip of the horizon
+    ['rc']         int      Legacy integer conversion of the returned altitude.
+    ['retflag']    float    Full-precision altitude returned by the C function.
+    [0]            float    True altitude.
+    [1]            float    Apparent altitude.
+    [2]            float    Refraction.
+    [3]            float    Dip of the horizon.
+
+The legacy rc field is retained for PHP API compatibility. It is not an astronomical success or error flag.
 
 ### C declaration
 
-    double swe_refrac_extended(double inalt, double geoalt, double atpress, double attemp, double lapse_rate, int32 calc_flag, double *dret)
+    double swe_refrac_extended(double inalt, double geoalt,
+        double atpress, double attemp, double lapse_rate,
+        int32 calc_flag, double *dret);
 
-# function swe\_heliacal\_ut(tjdstart, geolon, geolat, geoalt, atpress, attemp, athum, atuom, oage, oeyes, omono, ozoom, odia, otrans, objectname, event\_type, helflag)
+# function swe_set_lapse_rate(lapse_rate)
+
+Sets the atmospheric temperature lapse rate for refraction calculations in the calling thread.
+
+The default value is 0.0065 K/m.
+
+### Parameters
+
+    double    lapse_rate    Temperature lapse rate in K/m.
+
+### Return value
+
+    void
+
+### C declaration
+
+    void swe_set_lapse_rate(double lapse_rate);
+
+# function swe_heliacal_ut(tjdstart, geolon, geolat, geoalt, atpress, attemp, athum, atuom, oage, oeyes, omono, ozoom, odia, otrans, objectname, event_type, helflag)
 
 Compute heliacal risings etc. of a planet or star.
 
-If this is too much for you, set all these values to 0.
-The software will then set the following defaults:
+If this is too much for you, set all these values to 0. The software will then set the following defaults:
 
-\- Pressure 1013.25, temperature 15, relative humidity 40.
-\- The values will be modified depending on the altitude of the observer above sea level.
+\- Pressure 1013.25, temperature 15, relative humidity 40. - The values will be modified depending on the altitude of the observer above sea level.
 
 ### Parameters
 
@@ -1571,16 +2018,15 @@ The software will then set the following defaults:
 
     int swe_heliacal_ut(double JDNDaysUTStart, double *dgeo, double *datm, double *dobs, char *ObjectNameIn, int32 TypeEvent, int32 helflag, double *dret, char *serr_ret)
 
-# function swe\_heliacal\_pheno\_ut(tjdstart, geolon, geolat, geoalt, atpress, attemp, athum, atuom, oage, oeyes, omono, ozoom, odia, otrans, objectname, event\_type, helflag)
+# function swe_heliacal_pheno_ut(tjdstart, geolon, geolat, geoalt, atpress, attemp, athum, atuom, oage, oeyes, omono, ozoom, odia, otrans, objectname, event_type, helflag)
 
 Provides data that are relevant for the calculation of heliacal risings and settings.
 
-This function does not provide data of heliacal risings and settings,
-just some additional data mostly used for test purposes
+This function does not provide data of heliacal risings and settings, just some additional data mostly used for test purposes
 
 ### Parameters
 
-        Identical to input parameters of swe_heliacal_ut().
+    Identical to input parameters of swe_heliacal_ut().
 
 ### return array
 
@@ -1591,7 +2037,7 @@ just some additional data mostly used for test purposes
 
     int swe_heliacal_pheno_ut(double JDNDaysUT, double *dgeo, double *datm, double *dobs, char *ObjectNameIn, int32 TypeEvent, int32 helflag, double *darr, char *serr)
 
-# function swe\_vis\_limit\_mag(tjdstart, geolon, geolat, geoalt, atpress, attemp, athum, atuom, oage, oeyes, omono, ozoom, odia, otrans, objectname, helflag)
+# function swe_vis_limit_mag(tjdstart, geolon, geolat, geoalt, atpress, attemp, athum, atuom, oage, oeyes, omono, ozoom, odia, otrans, objectname, helflag)
 
 Limiting magnitude in dark skies
 
@@ -1616,7 +2062,7 @@ Limiting magnitude in dark skies
 
     int swe_vis_limit_mag(double tjdut, double *dgeo, double *datm, double *dobs, char *ObjectName, int32 helflag, double *dret, char *serr)
 
-# function swe\_azalt(tjd\_ut, calc\_flag, geolon, geolat, geoalt, atpress, attemp, xin0, xin1)
+# function swe_azalt(tjd_ut, calc_flag, geolon, geolat, geoalt, atpress, attemp, xin0, xin1)
 
 Computes azimut and height, from either ecliptic or equatorial coordinates
 
@@ -1643,7 +2089,7 @@ Computes azimut and height, from either ecliptic or equatorial coordinates
 
     void  swe_azalt( double tjd_ut, int32  calc_flag, double *geopos, double atpress, double attemp, double *xin, double *xaz)
 
-# function swe\_azalt\_rev(tjd\_ut, calc\_flag, lng, lat, alt, xin0, xin1)
+# function swe_azalt_rev(tjd_ut, calc_flag, lng, lat, alt, xin0, xin1)
 
 computes either ecliptical or equatorial coordinates from azimuth and true altitude in degrees.
 
@@ -1659,15 +2105,15 @@ computes either ecliptical or equatorial coordinates from azimuth and true altit
 
 ### return array
 
-        array of 2 doubles: 
-         xout[0] = longitude
-         xout[1] = latitude
+    array of 2 doubles: 
+     xout[0] = longitude
+     xout[1] = latitude
 
 ### C declaration
 
     void  swe_azalt_rev( double tjd_ut, int32  calc_flag, double *geopos, double *xin, double *xout) 
 
-# function swe\_rise\_trans(tjd\_ut, ipl, starname, epheflag, rsmi, geolon, geolat, geoalt, atpress, attemp)
+# function swe_rise_trans(tjd_ut, ipl, starname, epheflag, rsmi, geolon, geolat, geoalt, atpress, attemp)
 
 rise, set, and meridian transits of sun, moon, planets, and stars
 
@@ -1675,7 +2121,7 @@ rise, set, and meridian transits of sun, moon, planets, and stars
 
     double        tjd_ut      
     int           ipl             planet number
-    string        starname        (used instead of planet if not null or empty)
+    string|null    starname    Optional star name; null or empty uses ipl.
     int           epheflag
     int           rsmi        flag combination, defines what is computed
     double                geolon          longitude
@@ -1684,21 +2130,26 @@ rise, set, and meridian transits of sun, moon, planets, and stars
     double                atpress         atmospheric pressure
     double                attemp          atmospheric temperature
 
-### return array
+### Return array
 
-    [0..9]                        array of 10 doubles
-    ['star']              string, present only if starname was used in call parameters
-    ['rc']                        int     return flag, < 0 in case of error
-    
-    in case of error
-    ['rc']                        int     < 0 in case of error
-    ['serr']                      string
+    ['rc']      int      Native return code.
+
+On success:
+
+    ['tret']    array    Event times, with the principal event at index 0.
+    ['star']    string   Returned star name, if applicable.
+
+On error (rc \< 0):
+
+    ['serr']    string   Error message.
+
+A negative return code indicates that no valid event time is available.
 
 ### C declaration
 
     int  swe_rise_trans( double tjd_ut, int32 ipl, char *starname, int32 epheflag, int32 rsmi, double *geopos, double atpress, double attemp, double *tret, char *serr)
 
-# function swe\_rise\_trans\_true\_hor(tjd\_ut, ipl, starname, epheflag, rsmi, geolon, geolat, geoalt, atpress, attemp, horhgt)
+# function swe_rise_trans_true_hor(tjd_ut, ipl, starname, epheflag, rsmi, geolon, geolat, geoalt, atpress, attemp, horhgt)
 
 rise, set, and meridian transits of sun, moon, planets, and stars
 
@@ -1706,7 +2157,7 @@ rise, set, and meridian transits of sun, moon, planets, and stars
 
     double        tjd_ut      
     int           ipl             planet number
-    string        starname        (used instead of planet if not null or empty)
+    string|null    starname    Optional star name; null or empty uses ipl.
     int           epheflag
     int           rsmi        flag combination, defines what is computed
     double                geolon          longitude
@@ -1716,23 +2167,28 @@ rise, set, and meridian transits of sun, moon, planets, and stars
     double                attemp          atmospheric temperature
     double                horhgt          height of horizon
 
-### return array
+### Return array
 
-    [0..9]                        array of 10 doubles
-    ['star']              string, present only if starname was used in call parameters
-    ['rc']                        int     return flag, < 0 in case of error
-    
-    in case of error
-    ['rc']                        int     < 0 in case of error
-    ['serr']                      string
+    ['rc']      int      Native return code.
+
+On success:
+
+    ['tret']    array    Event times, with the principal event at index 0.
+    ['star']    string   Returned star name, if applicable.
+
+On error (rc \< 0):
+
+    ['serr']    string   Error message.
+
+A negative return code indicates that no valid event time is available.
 
 ### C declaration
 
     int  swe_rise_trans_true_hor( double tjd_ut, int32 ipl, char *starname, int32 epheflag, int32 rsmi, double *geopos, double atpress, double attemp, double horhgt, double *tret, char *serr)
 
-# function swe\_nod\_aps(tjd\_et, ipl, iflag, method)
+# function swe_nod_aps(tjd_et, ipl, iflag, method)
 
-calculate nodes and apsides 
+calculate nodes and apsides
 
 Detailed documentation in Programmer's manual and in comments in C source file swecl.
 
@@ -1758,9 +2214,9 @@ Detailed documentation in Programmer's manual and in comments in C source file s
 
     int swe_nod_aps(double tjd_et, int32 ipl, int32 iflag, int32  method, double *xnasc, double *xndsc, double *xperi, double *xaphe, char *serr)
 
-# function swe\_nod\_aps\_ut(tjd\_ut, ipl, iflag, method)
+# function swe_nod_aps_ut(tjd_ut, ipl, iflag, method)
 
-calculate nodes and apsides 
+calculate nodes and apsides
 
 Detailed documentation in Programmer's manual and in comments in C source file swecl.
 
@@ -1786,11 +2242,9 @@ Detailed documentation in Programmer's manual and in comments in C source file s
 
     int swe_nod_aps_ut(double tjd_ut, int32 ipl, int32 iflag, int32  method, double *xnasc, double *xndsc, double *xperi, double *xaphe, char *serr)
 
-# function swe\_get\_orbital\_elements(tjd\_et, ipl, iflag)
+# function swe_get_orbital_elements(tjd_et, ipl, iflag)
 
-Calculates osculating orbital elements (Kepler elements) of a planet 
-or asteroid or the Earth-Moon barycentre. 
-The function returns error if called for the Sun, the lunar nodes, or the apsides.
+Calculates osculating orbital elements (Kepler elements) of a planet or asteroid or the Earth-Moon barycentre. The function returns error if called for the Sun, the lunar nodes, or the apsides.
 
 ### Parameters
 
@@ -1808,12 +2262,9 @@ The function returns error if called for the Sun, the lunar nodes, or the apside
 
     int swe_get_orbital_elements ( double tjd_et, int ipl, int iflag, double* xx, char* serr);
 
-# function swe\_orbit\_max\_min\_true\_distance(tjd\_et, ipl, iflag)
+# function swe_orbit_max_min_true_distance(tjd_et, ipl, iflag)
 
-This function calculates calculates the maximum possible distance, the
-minimum possible distance, and the current true distance of planet, the EMB,
-or an asteroid. The calculation can be done either heliocentrically or
-geocentrically.
+This function calculates calculates the maximum possible distance, the minimum possible distance, and the current true distance of planet, the EMB, or an asteroid. The calculation can be done either heliocentrically or geocentrically.
 
 ### Parameters
 
@@ -1833,7 +2284,7 @@ geocentrically.
 
     int swe_orbit_max_min_true_distance ( double tjd_et, int ipl, int iflag, double* xx, char* serr);
 
-# function swe\_deltat(tjd)
+# function swe_deltat(tjd)
 
 Calculate delta t (difference between UT & ET) from Julian day number.
 
@@ -1849,13 +2300,11 @@ Calculate delta t (difference between UT & ET) from Julian day number.
 
     double swe_deltat(double tjd);
 
-# function swe\_deltat\_ex(tjd, ephe\_flag)
+# function swe_deltat_ex(tjd, ephe_flag)
 
 Calculate delta t (difference between UT & ET) from Julian day number.
 
-If the function is called with SEFLG\_SWIEPH before calling swe\_set\_ephe\_path(),
-or with or SEFLG\_JPLEPH before calling swe\_set\_jpl\_file(),
-then the function returns a warning.
+If the function is called with SEFLG_SWIEPH before calling swe_set_ephe_path(), or with or SEFLG_JPLEPH before calling swe_set_jpl_file(), then the function returns a warning.
 
 ### Parameters
 
@@ -1873,7 +2322,7 @@ then the function returns a warning.
 
     double swe_deltat_ex(double tjd, int32 ephe_flag, char *serr);
 
-# function swe\_time\_equ(tjd\_et)
+# function swe_time_equ(tjd_et)
 
 Get the difference between local apparent and local mean time.
 
@@ -1893,7 +2342,7 @@ Get the difference between local apparent and local mean time.
 
     int swe_time_equ(double tjd_et, double *e, char *serr);
 
-# function swe\_lmt\_to\_lat(tjd\_lmt, geolon)
+# function swe_lmt_to_lat(tjd_lmt, geolon)
 
 Converts Local Mean Time (LMT) to Local Apparent Time (LAT).
 
@@ -1914,7 +2363,7 @@ Converts Local Mean Time (LMT) to Local Apparent Time (LAT).
 
     int32 swe_lmt_to_lat(double tjd_lmt, double geolon, double *tjd_lat, char *serr);
 
-# function swe\_lat\_to\_lmt(tjd\_lat, geolon)
+# function swe_lat_to_lmt(tjd_lat, geolon)
 
 Converts Local Apparent Time (LAT) to Local Mean Time (LMT).
 
@@ -1935,7 +2384,7 @@ Converts Local Apparent Time (LAT) to Local Mean Time (LMT).
 
     int32 swe_lat_to_lmt(double tjd_lat, double geolon, double *tjd_lmt, char *serr);
 
-# function swe\_sidtime0(tjd\_ut, eps, nut)
+# function swe_sidtime0(tjd_ut, eps, nut)
 
 Get sidereal time with user-specified ecliptic obliquity and nutation.
 
@@ -1953,7 +2402,23 @@ Get sidereal time with user-specified ecliptic obliquity and nutation.
 
     double swe_sidtime0(double tjd_ut, double eps, double nut);
 
-# function swe\_sidtime(tjd\_ut)
+# function swe_set_interpolate_nut(do_interpolate)
+
+Enables or disables nutation interpolation.
+
+### Parameters
+
+    bool    do_interpolate    Enable nutation interpolation.
+
+### Return value
+
+    void
+
+### C declaration
+
+    void swe_set_interpolate_nut(AS_BOOL do_interpolate);
+
+# function swe_sidtime(tjd_ut)
 
 Get sidereal time (ecliptic obliquity and nutation calculated internally).
 
@@ -1969,11 +2434,9 @@ Get sidereal time (ecliptic obliquity and nutation calculated internally).
 
     double swe_sidtime(double tjd_ut);
 
-# function swe\_cotrans(lng, lat, dist, eps)
+# function swe_cotrans(lng, lat, dist, eps)
 
-Transform coordinates from ecliptic to equatorial, or vice-versa.
-Convert equatorial to ecliptic if eps is positive.
-Convert ecliptic to equatorial if eps is negative.
+Transform coordinates from ecliptic to equatorial, or vice-versa. Convert equatorial to ecliptic if eps is positive. Convert ecliptic to equatorial if eps is negative.
 
 ### Parameters
 
@@ -1994,11 +2457,9 @@ Convert ecliptic to equatorial if eps is negative.
 
     void swe_cotrans(double *xpo, double *xpn, double eps);
 
-# function swe\_cotrans\_sp(lng, lat, dist, lngs, lats, dists, eps)
+# function swe_cotrans_sp(lng, lat, dist, lngs, lats, dists, eps)
 
-Transform position and speed coordinates from ecliptic to equatorial, or vice-versa.
-Convert equatorial to ecliptic if eps is positive.
-Convert ecliptic to equatorial if eps is negative.
+Transform position and speed coordinates from ecliptic to equatorial, or vice-versa. Convert equatorial to ecliptic if eps is positive. Convert ecliptic to equatorial if eps is negative.
 
 ### Parameters
 
@@ -2025,9 +2486,9 @@ Convert ecliptic to equatorial if eps is negative.
 
     void swe_cotrans_sp(double *xpo, double *xpn, double eps);
 
-# function swe\_get\_tid\_acc()
+# function swe_get_tid_acc()
 
-Get tidal acceleration used in swe\_deltat().
+Get tidal acceleration used in swe_deltat().
 
 ### Parameters (none)
 
@@ -2039,9 +2500,9 @@ Get tidal acceleration used in swe\_deltat().
 
     double swe_get_tid_acc(void);
 
-# function swe\_set\_tid\_acc(t\_acc)
+# function swe_set_tid_acc(t_acc)
 
-Set tidal acceleration used in swe\_deltat().
+Set tidal acceleration used in swe_deltat().
 
 ### Parameters
 
@@ -2053,9 +2514,9 @@ Set tidal acceleration used in swe\_deltat().
 
     void swe_set_tid_acc(double t_acc);
 
-# function swe\_set\_delta\_t\_userdef(t\_acc)
+# function swe_set_delta_t_userdef(t_acc)
 
-Set fixed Delta T value to be returned by swe\_deltat().
+Set fixed Delta T value to be returned by swe_deltat().
 
 ### Parameters
 
@@ -2067,9 +2528,9 @@ Set fixed Delta T value to be returned by swe\_deltat().
 
     void swe_set_delta_t_userdef(double t_acc);
 
-# function swe\_degnorm(deg)
+# function swe_degnorm(deg)
 
-Normalize degrees to the range >= 0 & < 360.
+Normalize degrees to the range \>= 0 & \< 360.
 
 ### Parameters
 
@@ -2083,9 +2544,9 @@ Normalize degrees to the range >= 0 & < 360.
 
     double swe_degnorm(double x);
 
-# function swe\_radnorm(rad)
+# function swe_radnorm(rad)
 
-Normalize radians to the range >= 0 & < 2 PI.
+Normalize radians to the range \>= 0 & \< 2 PI.
 
 ### Parameters
 
@@ -2099,12 +2560,11 @@ Normalize radians to the range >= 0 & < 2 PI.
 
     double swe_radnorm(double x);
 
-# function swe\_rad\_midp(x1, x2)
+# function swe_rad_midp(x1, x2)
 
 Calculate a directional midpoint between 2 radian values:
 
-0, 3.14159 => 1.570795
-3.14159, 0 => 1.570795
+0, 3.14159 =\> 1.570795 3.14159, 0 =\> 1.570795
 
 ### Parameters
 
@@ -2119,12 +2579,11 @@ Calculate a directional midpoint between 2 radian values:
 
     double swe_rad_midp(double x1, x0);
 
-# function swe\_deg\_midp(x1, x2)
+# function swe_deg_midp(x1, x2)
 
 Calculate a directional midpoint between 2 degree values:
 
-0,180 => 90
-180,0 => 270
+0,180 =\> 90 180,0 =\> 270
 
 ### Parameters
 
@@ -2139,10 +2598,9 @@ Calculate a directional midpoint between 2 degree values:
 
     double swe_deg_midp(double x1, x0);
 
-# function swe\_split\_deg(ddeg, roundflag)
+# function swe_split_deg(ddeg, roundflag)
 
-This function takes a decimal degree number as input and provides sign or nakshatra,
-degree, minutes, seconds and fraction of second.
+This function takes a decimal degree number as input and provides sign or nakshatra, degree, minutes, seconds and fraction of second.
 
 It can also round to seconds, minutes, degrees.
 
@@ -2171,7 +2629,7 @@ It can also round to seconds, minutes, degrees.
 
     double swe_split_deg(double ddeg, int32 roundflag, int32 *ideg, int32 *imin, int32 *isec, double *dsecfr, int32 *isgn)
 
-# function swe\_csnorm(p)
+# function swe_csnorm(p)
 
 Normalize argument into interval \[0..DEG360\].
 
@@ -2187,7 +2645,7 @@ Normalize argument into interval \[0..DEG360\].
 
     centisec swe_csnorm(centisec p)
 
-# function swe\_difcsn(p1, p2)
+# function swe_difcsn(p1, p2)
 
 Distance in centisecs p1 - p2 normalized to \[0..360\].
 
@@ -2204,7 +2662,7 @@ Distance in centisecs p1 - p2 normalized to \[0..360\].
 
     centisec swe_difcsn(centisec p1, centisec p2)
 
-# function swe\_difdegn(p1, p2)
+# function swe_difdegn(p1, p2)
 
 Distance in degrees.
 
@@ -2221,7 +2679,7 @@ Distance in degrees.
 
     double swe_difdegn(double p1, double p2);
 
-# function swe\_difcs2n(p1, p2)
+# function swe_difcs2n(p1, p2)
 
 Distance in centisecs p1 - p2 normalized to \[-180..180\].
 
@@ -2238,7 +2696,7 @@ Distance in centisecs p1 - p2 normalized to \[-180..180\].
 
     centisec swe_difcs2n(centisec p1, centisec p2);
 
-# function swe\_difdeg2n(p1, p2)
+# function swe_difdeg2n(p1, p2)
 
 Distance in degrees p1 - p2 normalized to \[-180..180\].
 
@@ -2255,7 +2713,7 @@ Distance in degrees p1 - p2 normalized to \[-180..180\].
 
     double swe_difdeg2n(double p1, double p2);
 
-# function swe\_difrad2n(p1, p2)
+# function swe_difrad2n(p1, p2)
 
 Distance in radians p1 - p2 normalized to \[-PI..PI\].
 
@@ -2272,7 +2730,7 @@ Distance in radians p1 - p2 normalized to \[-PI..PI\].
 
     double swe_difrad2n(double p1, double p2);
 
-# function swe\_csroundsec(x)
+# function swe_csroundsec(x)
 
 Round second, but at 29.5959 always down.
 
@@ -2288,7 +2746,7 @@ Round second, but at 29.5959 always down.
 
     centisec swe_csroundsec(centisec x);
 
-# function swe\_d2l(x)
+# function swe_d2l(x)
 
 Double to long with rounding, no overflow check.
 
@@ -2304,7 +2762,7 @@ Double to long with rounding, no overflow check.
 
     long swe_d2l(double x);
 
-# function swe\_day\_of\_week(jd)
+# function swe_day_of_week(jd)
 
 Get day of week from Julian day, expressed as integer (0 = Monday, 6 = Sunday).
 
@@ -2320,9 +2778,9 @@ Get day of week from Julian day, expressed as integer (0 = Monday, 6 = Sunday).
 
     int swe_day_of_week(double jd);
 
-# function swe\_cs2timestr(t, sep, suppressZero)
+# function swe_cs2timestr(t, sep, suppressZero)
 
-Centiseconds -> time string.
+Centiseconds -\> time string.
 
 ### Parameters
 
@@ -2338,12 +2796,12 @@ Centiseconds -> time string.
 
     char * swe_cs2timestr(CSEC t, int sep, AS_BOOL suppressZero, char *a);
 
-# function swe\_cs2lonlatstr(t, pchar, mchar)
+# function swe_cs2lonlatstr(t, pchar, mchar)
 
-Centiseconds -> longitude or latitude string.
+Centiseconds -\> longitude or latitude string.
 
-        typical use for longitude: swe_cs2lonlatstr(cs, 'e', 'w')
-        typical use for latitude: swe_cs2lonlatstr(cs, 'n', 's')
+    typical use for longitude: swe_cs2lonlatstr(cs, 'e', 'w')
+    typical use for latitude: swe_cs2lonlatstr(cs, 'n', 's')
 
 ### Parameters
 
@@ -2355,13 +2813,15 @@ Centiseconds -> longitude or latitude string.
 
     string    Longitude/latitude value as string.
 
+An empty direction string returns null.
+
 ### C declaration
 
     char * swe_cs2lonlatstr(CSEC t, char pchar, char mchar, char *s);
 
-# function swe\_cs2degstr(t)
+# function swe_cs2degstr(t)
 
-Centiseconds -> degrees string.
+Centiseconds -\> degrees string.
 
 ### Parameters
 

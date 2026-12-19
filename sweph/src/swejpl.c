@@ -3,13 +3,13 @@
  |
  | Subroutines for reading JPL ephemerides.
  | derived from testeph.f as contained in DE403 distribution July 1995.
- | works with DE200, DE102, DE403, DE404, DE405, DE406, DE431
+ | works with DE200, DE102, DE403, DE404, DE405, DE406, DE431, DE441
  | (attention, these ephemerides do not have exactly the same reference frame)
 
   Authors: Dieter Koch and Alois Treindl, Astrodienst Zurich
 
 ************************************************************/
-/* Copyright (C) 1997 - 2021 Astrodienst AG, Switzerland.  All rights reserved.
+/* Copyright (C) 1997 - 2026 Astrodienst AG, Switzerland.  All rights reserved.
 
   License conditions
   ------------------
@@ -63,27 +63,30 @@
   for promoting such software, products or services.
 */
 
-#if MSDOS
-#else
-  #define _FILE_OFFSET_BITS 64
-#endif
+#define _FILE_OFFSET_BITS 64
 
 #include <string.h>
 #include "swephexp.h"
 #include "sweph.h"
 #include "swejpl.h"
+#include "swephlib.h"
 
-#if MSDOS
+#ifdef _WIN32
   typedef __int64 off_t64;
-  #define FSEEK _fseeki64
-  #define FTELL _ftelli64
+#  define FSEEK _fseeki64
+#  define FTELL _ftelli64
 #else
   typedef off_t off_t64;
-  #define FSEEK fseeko
-  #define FTELL ftello
+#  define FSEEK fseeko
+#  define FTELL ftello
+//  #ifdef __ANDROID_API__ 
+//    #undef FSEEK
+//    #undef FTELL
+//    #define FSEEK fseek
+//    #define FTELL ftell
+//  #endif
 #endif
 
-#define DEBUG_DO_SHOW	FALSE
 
 /*
  * local globals
@@ -102,17 +105,23 @@ struct jpl_save {
   double buf[1500];
   double pc[18], vc[18], ac[18], jc[18];
   short do_km;
+  /* interp(): number of polynomials computed for the time in pc[1] */
+  int np, nv, nac, njk;
+  double twot;
+  /* state(): record size and number of coefficients of the file, the
+   * record in buf[], and pointers of the 13th body (librations) */
+  int32 irecsz, nrl, lpt[3], ncoeffs;
 };
 
-static TLS struct jpl_save *js;
+/* swed.js: the open JPL file and its data (one per thread, like swed) */
 
-static int state (double et, int32 *list, int do_bary, 
+static int state (struct swe_data *swed, double et, int32 *list, int do_bary, 
 		  double *pv, double *pvsun, double *nut, char *serr);
-static int interp(double *buf, double t, double intv, int32 ncfin, 
+static int interp(struct swe_data *swed, double *buf, double t, double intv, int32 ncfin, 
 		  int32 ncmin, int32 nain, int32 ifl, double *pv);
-static int32 fsizer(char *serr);
+static int32 fsizer(struct swe_data *swed, char *serr);
 static void reorder(char *x, int size, int number);
-static int read_const_jpl(double *ss, char *serr);
+static int read_const_jpl(struct swe_data *swed, double *ss, char *serr);
 
 /* information about eh_ipt[] and buf[]
 DE200	DE102		  	DE403
@@ -180,7 +189,7 @@ DE200	DE102		  	DE403
  * set to a fixed value depending as in previous releases. The caller of
  * fsizer() will verify by data comparison whether it computed correctly.
  */
-static int32 fsizer(char *serr)
+static int32 fsizer(struct swe_data *swed, char *serr)
 {
   /* Local variables */
   int32 ncon; 
@@ -191,86 +200,90 @@ static int32 fsizer(char *serr)
   int32 ksize, lpt[3];
   char ttl[6*14*3];	
   size_t nrd; /* unused, removes compile warnings */
-  if ((js->jplfptr = swi_fopen(SEI_FILE_PLANET, js->jplfname, js->jplfpath, serr)) == NULL) {
+  if ((swed->js->jplfptr = swi_fopen(swed, SEI_FILE_PLANET, swed->js->jplfname, swed->js->jplfpath, serr)) == NULL) {
     return NOT_AVAILABLE;
   }
   /* ttl = ephemeris title, e.g.
    * "JPL Planetary Ephemeris DE404/LE404
    *  Start Epoch: JED=   625296.5-3001 DEC 21 00:00:00
    *  Final Epoch: JED=  2817168.5 3001 JAN 17 00:00:00c */
-  nrd = fread((void *) &ttl[0], 1, 252, js->jplfptr);
+  nrd = fread((void *) &ttl[0], 1, 252, swed->js->jplfptr);
   if (nrd != 252) return NOT_AVAILABLE;
   /* cnam = names of constants */
-  nrd = fread((void *) js->ch_cnam, 1, 6*400, js->jplfptr);
+  nrd = fread((void *) swed->js->ch_cnam, 1, 6*400, swed->js->jplfptr);
   if (nrd != 6*400) return NOT_AVAILABLE;
   /* ss[0] = start epoch of ephemeris
    * ss[1] = end epoch
    * ss[2] = segment size in days */
-  nrd = fread((void *) &ss[0], sizeof(double), 3, js->jplfptr);
+  nrd = fread((void *) &ss[0], sizeof(double), 3, swed->js->jplfptr);
   if (nrd != 3) return NOT_AVAILABLE;
   /* reorder ? */
   if (ss[2] < 1 || ss[2] > 200) 
-    js->do_reorder = TRUE;
+    swed->js->do_reorder = TRUE;
   else 
-    js->do_reorder = 0;
+    swed->js->do_reorder = 0;
   for (i = 0; i < 3; i++)
-    js->eh_ss[i] = ss[i];
-  if (js->do_reorder)
-    reorder((char *) &js->eh_ss[0], sizeof(double), 3);
+    swed->js->eh_ss[i] = ss[i];
+  if (swed->js->do_reorder)
+    reorder((char *) &swed->js->eh_ss[0], sizeof(double), 3);
   /* plausibility test of these constants. Start and end date must be
-   * between -20000 and +20000, segment size >= 1 and <= 200 */
-  if (js->eh_ss[0] < -5583942 || js->eh_ss[1] > 9025909 || js->eh_ss[2] < 1 || js->eh_ss[2] > 200) {
+   * between -20000 and +20000, segment size >= 1 and <= 200;
+   * since 3.02 NaN-safe and start < end (until 3.01.01 a start date of 1e300
+   * or NaN passed and overflowed later messages; T. van der Ham, sec-17) */
+  if (!(swed->js->eh_ss[0] >= -5583942 && swed->js->eh_ss[1] <= 9025909
+    && swed->js->eh_ss[0] < swed->js->eh_ss[1]
+    && swed->js->eh_ss[2] >= 1 && swed->js->eh_ss[2] <= 200)) {
     if (serr != NULL) {
       strcpy(serr, "alleged ephemeris file has invalid format.");
-      if (strlen(serr) + strlen(js->jplfname) + 3 < AS_MAXCH) {
-	sprintf(serr, "alleged ephemeris file (%s) has invalid format.", js->jplfname);
+      if (strlen(serr) + strlen(swed->js->jplfname) + 3 < AS_MAXCH) {
+	sprintf(serr, "alleged ephemeris file (%s) has invalid format.", swed->js->jplfname);
       }
     }
     return(NOT_AVAILABLE);
   }
   /* ncon = number of constants */
-  nrd = fread((void *) &ncon, sizeof(int32), 1, js->jplfptr);
+  nrd = fread((void *) &ncon, sizeof(int32), 1, swed->js->jplfptr);
   if (nrd != 1) return NOT_AVAILABLE;
-  if (js->do_reorder)
+  if (swed->js->do_reorder)
     reorder((char *) &ncon, sizeof(int32), 1);
   /* au = astronomical unit */
-  nrd = fread((void *) &au, sizeof(double), 1, js->jplfptr);
+  nrd = fread((void *) &au, sizeof(double), 1, swed->js->jplfptr);
   if (nrd != 1) return NOT_AVAILABLE;
-  if (js->do_reorder)
+  if (swed->js->do_reorder)
     reorder((char *) &au, sizeof(double), 1);
   /* emrat = earth moon mass ratio */
-  nrd = fread((void *) &emrat, sizeof(double), 1, js->jplfptr);
+  nrd = fread((void *) &emrat, sizeof(double), 1, swed->js->jplfptr);
   if (nrd != 1) return NOT_AVAILABLE;
-  if (js->do_reorder)
+  if (swed->js->do_reorder)
     reorder((char *) &emrat, sizeof(double), 1);
   /* ipt[i+0]: coefficients of planet i start at buf[ipt[i+0]-1] 
    * ipt[i+1]: number of coefficients (interpolation order - 1)
    * ipt[i+2]: number of intervals in segment */
-  nrd = fread((void *) &js->eh_ipt[0], sizeof(int32), 36, js->jplfptr);
+  nrd = fread((void *) &swed->js->eh_ipt[0], sizeof(int32), 36, swed->js->jplfptr);
   if (nrd != 36) return NOT_AVAILABLE;
-  if (js->do_reorder)
-    reorder((char *) &js->eh_ipt[0], sizeof(int32), 36);
+  if (swed->js->do_reorder)
+    reorder((char *) &swed->js->eh_ipt[0], sizeof(int32), 36);
   /* numde = number of jpl ephemeris "404" with de404 */
-  nrd = fread((void *) &numde, sizeof(int32), 1, js->jplfptr);
+  nrd = fread((void *) &numde, sizeof(int32), 1, swed->js->jplfptr);
   if (nrd != 1) return NOT_AVAILABLE;
-  if (js->do_reorder)
+  if (swed->js->do_reorder)
     reorder((char *) &numde, sizeof(int32), 1);
   /* read librations */
-  nrd = fread(&lpt[0], sizeof(int32), 3, js->jplfptr);
+  nrd = fread(&lpt[0], sizeof(int32), 3, swed->js->jplfptr);
   if (nrd != 3) return NOT_AVAILABLE;
-  if (js->do_reorder)
+  if (swed->js->do_reorder)
     reorder((char *) &lpt[0], sizeof(int32), 3);
   /* fill librations into eh_ipt[36]..[38] */
   for (i = 0; i < 3; ++i) 
-    js->eh_ipt[i + 36] = lpt[i];
-  rewind(js->jplfptr);
+    swed->js->eh_ipt[i + 36] = lpt[i];
+  rewind(swed->js->jplfptr);
   /*  find the number of ephemeris coefficients from the pointers */
   /* re-activated this code on 26-aug-2008 */
   kmx = 0;
   khi = 0;
   for (i = 0; i < 13; i++) {
-    if (js->eh_ipt[i * 3] > kmx) {
-      kmx = js->eh_ipt[i * 3];
+    if (swed->js->eh_ipt[i * 3] > kmx) {
+      kmx = swed->js->eh_ipt[i * 3];
       khi = i + 1;
     }
   }
@@ -278,45 +291,34 @@ static int32 fsizer(char *serr)
     nd = 2;
   else
     nd = 3;
-  ksize = (js->eh_ipt[khi * 3 - 3] + nd * js->eh_ipt[khi * 3 - 2] * js->eh_ipt[khi * 3 - 1] - 1L) * 2L;
+  ksize = (swed->js->eh_ipt[khi * 3 - 3] + nd * swed->js->eh_ipt[khi * 3 - 2] * swed->js->eh_ipt[khi * 3 - 1] - 1L) * 2L;
   /*
    * de102 files give wrong ksize, because they contain 424 empty bytes 
    * per record. Fixed by hand!
    */
   if (ksize == 1546) 
     ksize = 1652;
-#if 0		/* we prefer to compute ksize to be comaptible
-                   with new DE releases */
-  switch (numde) {
-    case 403:
-    case 405:
-    case 410:
-    case 413:
-    case 414:
-    case 418:
-    case 421:
-      ksize = 2036;
-      break;
-    case 404:
-    case 406:
-      ksize = 1456;
-      break;
-    case 200:
-      ksize = 1652;
-      break;
-    case 102:
-      ksize = 1652;     /* de102 is filled with blanks to length of de200 */
-      break;
-    default:
-      if (serr != NULL)
-	sprintf(serr,"unknown numde value %d;", numde);
-      return ERR;
-  }
-#endif
-  if (ksize < 1000 || ksize > 5000) {
+  // ksize / 2 coefficients go into buf[1500] (until 3.01.01 ksize up to 5000
+  // was accepted; T. van der Ham, 7-dec-2026, sec-12)
+  if (ksize < 1000 || ksize > 3000) {
     if (serr != NULL)
       sprintf(serr, "JPL ephemeris file does not provide valid ksize (%d)", ksize);/**/
     return NOT_AVAILABLE;
+  }
+  // pointer, number of coefficients (pc[18] in interp()) and sub-intervals
+  // of each body must fit the record (since 3.02; sec-12)
+  for (i = 0; i < 13; i++) {
+    int32 ipt = swed->js->eh_ipt[i * 3], ncf = swed->js->eh_ipt[i * 3 + 1];
+    int32 na = swed->js->eh_ipt[i * 3 + 2], ncm = (i == 11) ? 2 : 3;
+    // absent bodies: ncf 0 (DE406 has nutation pointer 729 with ncf 0)
+    if (ipt == 0 || ncf == 0)
+      continue;
+    if (ipt < 1 || ncf < 1 || ncf > 18 || na < 1 || na > 1000
+      || ipt - 1 + ncm * ncf * na > ksize / 2) {
+      if (serr != NULL)
+	strcpy(serr, "JPL ephemeris file is corrupt; invalid coefficient pointers");
+      return NOT_AVAILABLE;
+    }
   }
   return ksize;
 } 
@@ -353,12 +355,12 @@ static int32 fsizer(char *serr)
  *            The option is available to have the units in km and km/sec. 
  *            For this, set do_km=TRUE (default FALSE). 
  */
-int swi_pleph(double et, int ntarg, int ncent, double *rrd, char *serr)
+int swi_pleph(struct swe_data *swed, double et, int ntarg, int ncent, double *rrd, char *serr)
 {
   int i, retc;
   int32 list[12];
-  double *pv = js->pv;
-  double *pvsun = js->pvsun;
+  double *pv = swed->js->pv;
+  double *pvsun = swed->js->pvsun;
   for (i = 0; i < 6; ++i) 
     rrd[i] = 0.0;
   if (ntarg == ncent) 
@@ -367,9 +369,9 @@ int swi_pleph(double et, int ntarg, int ncent, double *rrd, char *serr)
     list[i] = 0;
   /*     check for nutation call */
   if (ntarg == J_NUT) {
-    if (js->eh_ipt[34] > 0) {
+    if (swed->js->eh_ipt[34] > 0) {
       list[10] = 2;
-      return(state(et, list, FALSE, pv, pvsun, rrd, serr));
+      return(state(swed, et, list, FALSE, pv, pvsun, rrd, serr));
     } else {
       if (serr != NULL) 
 	sprintf(serr,"No nutations on the JPL ephemeris file;");
@@ -377,9 +379,9 @@ int swi_pleph(double et, int ntarg, int ncent, double *rrd, char *serr)
     }
   }
   if (ntarg == J_LIB) {
-    if (js->eh_ipt[37] > 0) {
+    if (swed->js->eh_ipt[37] > 0) {
       list[11] = 2;
-      if ((retc = state(et, list, FALSE, pv, pvsun, rrd, serr)) != OK)
+      if ((retc = state(swed, et, list, FALSE, pv, pvsun, rrd, serr)) != OK)
 	return (retc);
       for (i = 0; i < 6; ++i) 
 	rrd[i] = pv[i + 60];
@@ -407,7 +409,7 @@ int swi_pleph(double et, int ntarg, int ncent, double *rrd, char *serr)
     list[J_MOON] = 2;
   if (ncent == J_EMB) 	/* EMB needs Earth */
     list[J_EARTH] = 2;
-  if ((retc = state(et, list, TRUE, pv, pvsun, rrd, serr)) != OK)
+  if ((retc = state(swed, et, list, TRUE, pv, pvsun, rrd, serr)) != OK)
     return (retc);
   if (ntarg == J_SUN || ncent == J_SUN) {
     for (i = 0; i < 6; ++i) 
@@ -429,7 +431,7 @@ int swi_pleph(double et, int ntarg, int ncent, double *rrd, char *serr)
   } else {
     if (list[J_EARTH] == 2) {
       for (i = 0; i < 6; ++i) 
-	pv[i + 6*J_EARTH] -= pv[i + 6*J_MOON] / (js->eh_emrat + 1.);
+	pv[i + 6*J_EARTH] -= pv[i + 6*J_MOON] / (swed->js->eh_emrat + 1.);
     }
     if (list[J_MOON] == 2) {
       for (i = 0; i < 6; ++i) {
@@ -463,18 +465,13 @@ int swi_pleph(double et, int ntarg, int ncent, double *rrd, char *serr)
  *      pv   d.p. interpolated quantities requested. 
  *           assumed dimension is pv(ncm,fl). 
  */
-static int interp(double *buf, double t, double intv, int32 ncfin, 
+static int interp(struct swe_data *swed, double *buf, double t, double intv, int32 ncfin, 
 		  int32 ncmin, int32 nain, int32 ifl, double *pv)
 {
-  /* Initialized data */
-  static TLS int np, nv;
-  static TLS int nac;
-  static TLS int njk;
-  static TLS double twot = 0.;
-  double *pc = js->pc;
-  double *vc = js->vc;
-  double *ac = js->ac;
-  double *jc = js->jc;
+  double *pc = swed->js->pc;
+  double *vc = swed->js->vc;
+  double *ac = swed->js->ac;
+  double *jc = swed->js->jc;
   int ncf = (int) ncfin;
   int ncm = (int) ncmin;
   int na = (int) nain;
@@ -503,21 +500,21 @@ static int interp(double *buf, double t, double intv, int32 ncfin,
    *  contains the value of tc on the previous call.) 
    */
   if (tc != pc[1]) {
-    np = 2;
-    nv = 3;
-    nac = 4;
-    njk = 5;
+    swed->js->np = 2;
+    swed->js->nv = 3;
+    swed->js->nac = 4;
+    swed->js->njk = 5;
     pc[1] = tc;
-    twot = tc + tc;
+    swed->js->twot = tc + tc;
   }
   /*
    *  be sure that at least 'ncf' polynomials have been evaluated 
    *  and are stored in the array 'pc'. 
    */
-  if (np < ncf) {
-    for (i = np; i < ncf; ++i) 
-      pc[i] = twot * pc[i - 1] - pc[i - 2];
-    np = ncf;
+  if (swed->js->np < ncf) {
+    for (i = swed->js->np; i < ncf; ++i) 
+      pc[i] = swed->js->twot * pc[i - 1] - pc[i - 2];
+    swed->js->np = ncf;
   }
   /*  interpolate to get position for each component */
   for (i = 0; i < ncm; ++i) {
@@ -532,11 +529,11 @@ static int interp(double *buf, double t, double intv, int32 ncfin,
    *       derivative polynomials have been generated and stored. 
    */
   bma = (na + na) / intv;
-  vc[2] = twot + twot;
-  if (nv < ncf) {
-    for (i = nv; i < ncf; ++i) 
-      vc[i] = twot * vc[i - 1] + pc[i - 1] + pc[i - 1] - vc[i - 2];
-    nv = ncf;
+  vc[2] = swed->js->twot + swed->js->twot;
+  if (swed->js->nv < ncf) {
+    for (i = swed->js->nv; i < ncf; ++i) 
+      vc[i] = swed->js->twot * vc[i - 1] + pc[i - 1] + pc[i - 1] - vc[i - 2];
+    swed->js->nv = ncf;
   }
   /*       interpolate to get velocity for each component */
   for (i = 0; i < ncm; ++i) {
@@ -551,10 +548,10 @@ static int interp(double *buf, double t, double intv, int32 ncfin,
   /*       re-do if necessary */
   bma2 = bma * bma;
   ac[3] = pc[1] * 24.;
-  if (nac < ncf) {
-    nac = ncf;
-    for (i = nac; i < ncf; ++i) 
-      ac[i] = twot * ac[i - 1] + vc[i - 1] * 4. - ac[i - 2];
+  if (swed->js->nac < ncf) {
+    swed->js->nac = ncf;
+    for (i = swed->js->nac; i < ncf; ++i) 
+      ac[i] = swed->js->twot * ac[i - 1] + vc[i - 1] * 4. - ac[i - 2];
   }
   /*       get acceleration for each component */
   for (i = 0; i < ncm; ++i) {
@@ -569,10 +566,10 @@ static int interp(double *buf, double t, double intv, int32 ncfin,
   /*       re-do if necessary */
   bma3 = bma * bma2;
   jc[4] = pc[1] * 192.;
-  if (njk < ncf) {
-    njk = ncf;
-    for (i = njk; i < ncf; ++i) 
-      jc[i] = twot * jc[i - 1] + ac[i - 1] * 6. - jc[i - 2];
+  if (swed->js->njk < ncf) {
+    swed->js->njk = ncf;
+    for (i = swed->js->njk; i < ncf; ++i) 
+      jc[i] = swed->js->twot * jc[i - 1] + ac[i - 1] * 6. - jc[i - 2];
   }
   /*       get jerk for each component */
   for (i = 0; i < ncm; ++i) {
@@ -643,92 +640,90 @@ static int interp(double *buf, double t, double intv, int32 ncfin,
  |            default value = FALSE  (km determines time unit 
  |            for nutations and librations.  angle unit is always radians.)
  */
-static int state(double et, int32 *list, int do_bary, 
+static int state(struct swe_data *swed, double et, int32 *list, int do_bary, 
 	  double *pv, double *pvsun, double *nut, char *serr)
 {
   int i, j, k;
   int32 nseg;
   off_t64 flen, nb;
-  double *buf = js->buf;
+  double *buf = swed->js->buf;
   double aufac, s, t, intv, ts[4];
   int32 nrecl, ksize;
   int32 nr;
   double et_mn, et_fr;
-  int32 *ipt = js->eh_ipt;
-  char ch_ttl[252];
-  static TLS int32 irecsz;
-  static TLS int32 nrl, lpt[3], ncoeffs;
+  int32 *ipt = swed->js->eh_ipt;
+  char ch_ttl[252], s1[40], s2[40];
   size_t nrd; /* unused, removes compile warnings */
-  if (js->jplfptr == NULL) {
-    ksize = fsizer(serr); /* the number of single precision words in a record */
+  if (swed->js->jplfptr == NULL) {
+    ksize = fsizer(swed, serr); /* the number of single precision words in a record */
     nrecl = 4;
     if (ksize == NOT_AVAILABLE)
       return NOT_AVAILABLE;
-    irecsz = nrecl * ksize; 	/* record size in bytes */
-    ncoeffs = ksize / 2;	/* # of coefficients, doubles */
+    swed->js->irecsz = nrecl * ksize; 	/* record size in bytes */
+    swed->js->ncoeffs = ksize / 2;	/* # of coefficients, doubles */
     /* ttl = ephemeris title, e.g.
      * "JPL Planetary Ephemeris DE404/LE404
      *  Start Epoch: JED=   625296.5-3001 DEC 21 00:00:00
      *  Final Epoch: JED=  2817168.5 3001 JAN 17 00:00:00c */
-    nrd = fread((void *) ch_ttl, 1, 252, js->jplfptr);
+    nrd = fread((void *) ch_ttl, 1, 252, swed->js->jplfptr);
     if (nrd != 252) return NOT_AVAILABLE;
     /* cnam = names of constants */
-    nrd = fread((void *) js->ch_cnam, 1, 2400, js->jplfptr);
+    nrd = fread((void *) swed->js->ch_cnam, 1, 2400, swed->js->jplfptr);
     if (nrd != 2400) return NOT_AVAILABLE;
     /* ss[0] = start epoch of ephemeris
      * ss[1] = end epoch
      * ss[2] = segment size in days */
-    nrd = fread((void *) &js->eh_ss[0], sizeof(double), 3, js->jplfptr);
+    nrd = fread((void *) &swed->js->eh_ss[0], sizeof(double), 3, swed->js->jplfptr);
     if (nrd != 3) return NOT_AVAILABLE;
-    if (js->do_reorder)
-      reorder((char *) &js->eh_ss[0], sizeof(double), 3);
+    if (swed->js->do_reorder)
+      reorder((char *) &swed->js->eh_ss[0], sizeof(double), 3);
     /* ncon = number of constants */
-    nrd = fread((void *) &js->eh_ncon, sizeof(int32), 1, js->jplfptr);
+    nrd = fread((void *) &swed->js->eh_ncon, sizeof(int32), 1, swed->js->jplfptr);
     if (nrd != 1) return NOT_AVAILABLE;
-    if (js->do_reorder)
-      reorder((char *) &js->eh_ncon, sizeof(int32), 1);
+    if (swed->js->do_reorder)
+      reorder((char *) &swed->js->eh_ncon, sizeof(int32), 1);
     /* au = astronomical unit */
-    nrd = fread((void *) &js->eh_au, sizeof(double), 1, js->jplfptr);
+    nrd = fread((void *) &swed->js->eh_au, sizeof(double), 1, swed->js->jplfptr);
     if (nrd != 1) return NOT_AVAILABLE;
-    if (js->do_reorder)
-      reorder((char *) &js->eh_au, sizeof(double), 1);
+    if (swed->js->do_reorder)
+      reorder((char *) &swed->js->eh_au, sizeof(double), 1);
     /* emrat = earth moon mass ratio */
-    nrd = fread((void *) &js->eh_emrat, sizeof(double), 1, js->jplfptr);
+    nrd = fread((void *) &swed->js->eh_emrat, sizeof(double), 1, swed->js->jplfptr);
     if (nrd != 1) return NOT_AVAILABLE;
-    if (js->do_reorder)
-      reorder((char *) &js->eh_emrat, sizeof(double), 1);
+    if (swed->js->do_reorder)
+      reorder((char *) &swed->js->eh_emrat, sizeof(double), 1);
     /* ipt[i+0]: coefficients of planet i start at buf[ipt[i+0]-1] 
      * ipt[i+1]: number of coefficients (interpolation order - 1)
      * ipt[i+2]: number of intervals in segment */
-    nrd = fread((void *) &ipt[0], sizeof(int32), 36, js->jplfptr);
+    nrd = fread((void *) &ipt[0], sizeof(int32), 36, swed->js->jplfptr);
     if (nrd != 36) return NOT_AVAILABLE;
-    if (js->do_reorder)
+    if (swed->js->do_reorder)
       reorder((char *) &ipt[0], sizeof(int32), 36);
     /* numde = number of jpl ephemeris "404" with de404 */
-    nrd = fread((void *) &js->eh_denum, sizeof(int32), 1, js->jplfptr);
+    nrd = fread((void *) &swed->js->eh_denum, sizeof(int32), 1, swed->js->jplfptr);
     if (nrd != 1) return NOT_AVAILABLE;
-    if (js->do_reorder)
-      reorder((char *) &js->eh_denum, sizeof(int32), 1);
-    nrd = fread((void *) &lpt[0], sizeof(int32), 3, js->jplfptr);
+    if (swed->js->do_reorder)
+      reorder((char *) &swed->js->eh_denum, sizeof(int32), 1);
+    nrd = fread((void *) &swed->js->lpt[0], sizeof(int32), 3, swed->js->jplfptr);
     if (nrd != 3) return NOT_AVAILABLE;
-    if (js->do_reorder)
-      reorder((char *) &lpt[0], sizeof(int32), 3);
+    if (swed->js->do_reorder)
+      reorder((char *) &swed->js->lpt[0], sizeof(int32), 3);
     /* cval[]:  other constants in next record */
-    FSEEK(js->jplfptr, (off_t64) (1L * irecsz), 0);
-    nrd = fread((void *) &js->eh_cval[0], sizeof(double), 400, js->jplfptr);
+    FSEEK(swed->js->jplfptr, (off_t64) (1L * swed->js->irecsz), 0);
+    nrd = fread((void *) &swed->js->eh_cval[0], sizeof(double), 400, swed->js->jplfptr);
     if (nrd != 400) return NOT_AVAILABLE;
-    if (js->do_reorder)
-      reorder((char *) &js->eh_cval[0], sizeof(double), 400);
+    if (swed->js->do_reorder)
+      reorder((char *) &swed->js->eh_cval[0], sizeof(double), 400);
     /* new 26-aug-2008: verify correct block size */
     for (i = 0; i < 3; ++i) 
-      ipt[i + 36] = lpt[i];
-    nrl = 0;
+      ipt[i + 36] = swed->js->lpt[i];
+    swed->js->nrl = 0;
     /* is file length correct? */
     /* file length */
-    FSEEK(js->jplfptr, (off_t64) 0L, SEEK_END);
-    flen = FTELL(js->jplfptr);
+    FSEEK(swed->js->jplfptr, (off_t64) 0L, SEEK_END);
+    flen = FTELL(swed->js->jplfptr);
     /* # of segments in file */
-    nseg = (int32) ((js->eh_ss[1] - js->eh_ss[0]) / js->eh_ss[2]);	
+    nseg = (int32) ((swed->js->eh_ss[1] - swed->js->eh_ss[0]) / swed->js->eh_ss[2]);	
     /* sum of all cheby coeffs of all planets and segments */
     for(i = 0, nb = 0; i < 13; i++) {		
       k = 3;
@@ -748,27 +743,27 @@ static int state(double et, int32 *list, int do_bary,
       ) {
       if (serr != NULL) {
 	sprintf(serr, "JPL ephemeris file is mutilated; length = %d instead of %d.", (unsigned int) flen, (unsigned int) nb);
-	if (strlen(serr) + strlen(js->jplfname) < AS_MAXCH - 1) {
-	  sprintf(serr, "JPL ephemeris file %s is mutilated; length = %d instead of %d.", js->jplfname, (unsigned int) flen, (unsigned int) nb);
+	if (strlen(serr) + strlen(swed->js->jplfname) < AS_MAXCH - 1) {
+	  sprintf(serr, "JPL ephemeris file %s is mutilated; length = %d instead of %d.", swed->js->jplfname, (unsigned int) flen, (unsigned int) nb);
 	}
       }
       return(NOT_AVAILABLE);
     }
     /* check if start and end dates in segments are the same as in 
      * file header */
-    FSEEK(js->jplfptr, (off_t64) (2L * irecsz), 0);
-    nrd = fread((void *) &ts[0], sizeof(double), 2, js->jplfptr);
+    FSEEK(swed->js->jplfptr, (off_t64) (2L * swed->js->irecsz), 0);
+    nrd = fread((void *) &ts[0], sizeof(double), 2, swed->js->jplfptr);
     if (nrd != 2) return NOT_AVAILABLE;
-    if (js->do_reorder)
+    if (swed->js->do_reorder)
       reorder((char *) &ts[0], sizeof(double), 2);
-    FSEEK(js->jplfptr, (off_t64) ((nseg + 2 - 1) * ((off_t64) irecsz)), 0);
-    nrd = fread((void *) &ts[2], sizeof(double), 2, js->jplfptr);
+    FSEEK(swed->js->jplfptr, (off_t64) ((nseg + 2 - 1) * ((off_t64) swed->js->irecsz)), 0);
+    nrd = fread((void *) &ts[2], sizeof(double), 2, swed->js->jplfptr);
     if (nrd != 2) return NOT_AVAILABLE;
-    if (js->do_reorder)
+    if (swed->js->do_reorder)
       reorder((char *) &ts[2], sizeof(double), 2);
-    if (ts[0] != js->eh_ss[0] || ts[3] != js->eh_ss[1]) {
+    if (ts[0] != swed->js->eh_ss[0] || ts[3] != swed->js->eh_ss[1]) {
       if (serr != NULL)
-	sprintf(serr, "JPL ephemeris file is corrupt; start/end date check failed. %.1f != %.1f || %.1f != %.1f", ts[0],js->eh_ss[0],ts[3],js->eh_ss[1]);
+	sprintf(serr, "JPL ephemeris file is corrupt; start/end date check failed. %s != %.1f || %s != %.1f", swi_fmt_double(ts[0], 1, s1), swed->js->eh_ss[0], swi_fmt_double(ts[3], 1, s2), swed->js->eh_ss[1]);
       return NOT_AVAILABLE;
     }
   }
@@ -779,50 +774,50 @@ static int state(double et, int32 *list, int do_bary,
   et_fr = s - et_mn;	/* fraction of days since previous midnight */
   et_mn += .5;	/* midnight before epoch */
   /*       error return for epoch out of range */
-  if (et < js->eh_ss[0] || et > js->eh_ss[1]) {
+  if (et < swed->js->eh_ss[0] || et > swed->js->eh_ss[1]) {
     if (serr != NULL) 
-      sprintf(serr,"jd %f outside JPL eph. range %.2f .. %.2f;", et, js->eh_ss[0], js->eh_ss[1]);
+      sprintf(serr,"jd %s outside JPL eph. range %.2f .. %.2f;", swi_fmt_double(et, 6, s1), swed->js->eh_ss[0], swed->js->eh_ss[1]);
     return BEYOND_EPH_LIMITS;
   }
   /*       calculate record # and relative time in interval */
-  nr = (int32) ((et_mn - js->eh_ss[0]) / js->eh_ss[2]) + 2;
-  if (et_mn == js->eh_ss[1]) 
+  nr = (int32) ((et_mn - swed->js->eh_ss[0]) / swed->js->eh_ss[2]) + 2;
+  if (et_mn == swed->js->eh_ss[1]) 
     --nr;	/* end point of ephemeris, use last record */
-  t = (et_mn - ((nr - 2) * js->eh_ss[2] + js->eh_ss[0]) + et_fr) / js->eh_ss[2];
+  t = (et_mn - ((nr - 2) * swed->js->eh_ss[2] + swed->js->eh_ss[0]) + et_fr) / swed->js->eh_ss[2];
   /* read correct record if not in core */
-  if (nr != nrl) {
-    nrl = nr;
-    if (FSEEK(js->jplfptr, (off_t64) (nr * ((off_t64) irecsz)), 0) != 0) {
+  if (nr != swed->js->nrl) {
+    swed->js->nrl = nr;
+    if (FSEEK(swed->js->jplfptr, (off_t64) (nr * ((off_t64) swed->js->irecsz)), 0) != 0) {
       if (serr != NULL) 
 	sprintf(serr, "Read error in JPL eph. at %f\n", et);
       return NOT_AVAILABLE;
     }
-    for (k = 1; k <= ncoeffs; ++k) {
-      if ( fread((void *) &buf[k - 1], sizeof(double), 1, js->jplfptr) != 1) {
+    for (k = 1; k <= swed->js->ncoeffs; ++k) {
+      if ( fread((void *) &buf[k - 1], sizeof(double), 1, swed->js->jplfptr) != 1) {
 	if (serr != NULL) 
 	  sprintf(serr, "Read error in JPL eph. at %f\n", et);
 	return NOT_AVAILABLE;
       }
-      if (js->do_reorder)
+      if (swed->js->do_reorder)
 	reorder((char *) &buf[k-1], sizeof(double), 1);
     }
   }
-  if (js->do_km) {
-    intv = js->eh_ss[2] * 86400.;
+  if (swed->js->do_km) {
+    intv = swed->js->eh_ss[2] * 86400.;
     aufac = 1.;
   } else {
-    intv = js->eh_ss[2];
-    aufac = 1. / js->eh_au;
+    intv = swed->js->eh_ss[2];
+    aufac = 1. / swed->js->eh_au;
   }
   /*   interpolate ssbary sun */
-  interp(&buf[(int) ipt[30] - 1], t, intv, ipt[31], 3L, ipt[32], 2L, pvsun);
+  interp(swed, &buf[(int) ipt[30] - 1], t, intv, ipt[31], 3L, ipt[32], 2L, pvsun);
   for (i = 0; i < 6; ++i) {
     pvsun[i] *= aufac;
   }
   /*   check and interpolate whichever bodies are requested */
   for (i = 0; i < 10; ++i) {
     if (list[i] > 0) {
-      interp(&buf[(int) ipt[i * 3] - 1], t, intv, ipt[i * 3 + 1], 3L,
+      interp(swed, &buf[(int) ipt[i * 3] - 1], t, intv, ipt[i * 3 + 1], 3L,
 	     ipt[i * 3 + 2], list[i], &pv[i * 6]);
       for (j = 0; j < 6; ++j) {
 	if (i < 9 && ! do_bary) {
@@ -835,12 +830,12 @@ static int state(double et, int32 *list, int do_bary,
   }
   /*       do nutations if requested (and if on file) */
   if (list[10] > 0 && ipt[34] > 0) {
-    interp(&buf[(int) ipt[33] - 1], t, intv, ipt[34], 2L, ipt[35],
+    interp(swed, &buf[(int) ipt[33] - 1], t, intv, ipt[34], 2L, ipt[35],
 	     list[10], nut);
   }
   /*       get librations if requested (and if on file) */
   if (list[11] > 0 && ipt[37] > 0) {
-    interp(&buf[(int) ipt[36] - 1], t, intv, ipt[37], 3L, ipt[38], list[1],
+    interp(swed, &buf[(int) ipt[36] - 1], t, intv, ipt[37], 3L, ipt[38], list[1],
 	    &pv[60]);
   }
   return OK;
@@ -850,39 +845,14 @@ static int state(double et, int32 *list, int do_bary,
  *  this entry obtains the constants from the ephemeris file 
  *  call state to initialize the ephemeris and read in the constants 
  */
-static int read_const_jpl(double *ss,  char *serr)
+static int read_const_jpl(struct swe_data *swed, double *ss,  char *serr)
 {
   int i, retc;
-  retc = state(0.0, NULL, FALSE, NULL, NULL, NULL, serr);
+  retc = state(swed, 0.0, NULL, FALSE, NULL, NULL, NULL, serr);
   if (retc != OK)
     return (retc);
   for (i = 0; i < 3; i++)
-    ss[i] = js->eh_ss[i];
-#if DEBUG_DO_SHOW
-  {
-    static const char *bname[] = {
-	"Mercury", "Venus", "EMB", "Mars", "Jupiter", "Saturn", 
-	"Uranus", "Neptune", "Pluto", "Moon", "SunBary", "Nut", "Libr"};
-    int j, k;
-    int32 nb, nc;
-    printf(" JPL TEST-EPHEMERIS program.  Version October 1995.\n");
-    for (i = 0; i < 13; i++) {
-      j = i * 3;
-      k = 3;
-      if (i == 11) k = 2;
-      nb = js->eh_ipt[j+1] * js->eh_ipt[j+2] * k; 
-      nc = (int32) (nb * 36525L / js->eh_ss[2] * 8L);
-      printf("%s\t%d\tipt[%d]\t%3ld %2ld %2ld,\t",
-	bname[i], i, j, js->eh_ipt[j], js->eh_ipt[j+1], js->eh_ipt[j+2]);
-      printf("%3ld double, bytes per century = %6ld\n", nb, nc);
-      fflush(stdout);
-    }
-    printf("%16.2f %16.2f %16.2f\n", js->eh_ss[0], js->eh_ss[1], js->eh_ss[2]);
-    for (i = 0; i < js->eh_ncon; ++i) 
-      printf("%.6s\t%24.16f\n", js->ch_cnam + i * 6, js->eh_cval[i]);
-    fflush(stdout);
-  }
-#endif
+    ss[i] = swed->js->eh_ss[i];
   return OK;
 } 
 
@@ -901,52 +871,52 @@ static void reorder(char *x, int size, int number)
   }
 }
 
-void swi_close_jpl_file(void)
+void swi_close_jpl_file(struct swe_data *swed)
 {
-  if (js != NULL) {
-    if (js->jplfptr != NULL)
-      fclose(js->jplfptr);
-    if (js->jplfname != NULL) 
-      FREE((void *) js->jplfname);
-    if (js->jplfpath != NULL) 
-      FREE((void *) js->jplfpath);
-    FREE((void *) js);
-    js = NULL;
+  if (swed->js != NULL) {
+    if (swed->js->jplfptr != NULL)
+      fclose(swed->js->jplfptr);
+    if (swed->js->jplfname != NULL) 
+      free((void *) swed->js->jplfname);
+    if (swed->js->jplfpath != NULL) 
+      free((void *) swed->js->jplfpath);
+    free((void *) swed->js);
+    swed->js = NULL;
   }
 }
 
-int swi_open_jpl_file(double *ss, char *fname, char *fpath, char *serr)
+int swi_open_jpl_file(struct swe_data *swed, double *ss, char *fname, char *fpath, char *serr)
 {
   int retc = OK;
   /* if open, return */
-  if (js != NULL && js->jplfptr != NULL)
+  if (swed->js != NULL && swed->js->jplfptr != NULL)
     return OK;
-  if ((js = (struct jpl_save *) CALLOC(1, sizeof(struct jpl_save))) == NULL
-    || (js->jplfname = (char *) MALLOC(strlen(fname)+1)) == NULL
-    || (js->jplfpath = (char *) MALLOC(strlen(fpath)+1)) == NULL
+  if ((swed->js = (struct jpl_save *) calloc(1, sizeof(struct jpl_save))) == NULL
+    || (swed->js->jplfname = (char *) malloc(strlen(fname)+1)) == NULL
+    || (swed->js->jplfpath = (char *) malloc(strlen(fpath)+1)) == NULL
     ) {
     if (serr != NULL)
       strcpy(serr, "error in malloc() with JPL ephemeris.");
     return ERR;
   }
-  strcpy(js->jplfname, fname);
-  strcpy(js->jplfpath, fpath);
-  retc = read_const_jpl(ss, serr);
+  strcpy(swed->js->jplfname, fname);
+  strcpy(swed->js->jplfpath, fpath);
+  retc = read_const_jpl(swed, ss, serr);
   if (retc != OK) 
-    swi_close_jpl_file();
+    swi_close_jpl_file(swed);
   else {
     /* intializations for function interpol() */
-    js->pc[0] = 1;
-    js->pc[1] = 2;
-    js->vc[1] = 1;
-    js->ac[2] = 4;
-    js->jc[3] = 24;
+    swed->js->pc[0] = 1;
+    swed->js->pc[1] = 2;
+    swed->js->vc[1] = 1;
+    swed->js->ac[2] = 4;
+    swed->js->jc[3] = 24;
   }
   return retc;
 }
 
-int32 swi_get_jpl_denum()
+int32 swi_get_jpl_denum(struct swe_data *swed)
 {
-  return js->eh_denum;
+  return swed->js->eh_denum;
 }
 

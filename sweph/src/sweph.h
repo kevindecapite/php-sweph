@@ -4,7 +4,7 @@
   Authors: Dieter Koch and Alois Treindl, Astrodienst Zurich
 
 ************************************************************/
-/* Copyright (C) 1997 - 2021 Astrodienst AG, Switzerland.  All rights reserved.
+/* Copyright (C) 1997 - 2026 Astrodienst AG, Switzerland.  All rights reserved.
 
   License conditions
   ------------------
@@ -58,16 +58,22 @@
   for promoting such software, products or services.
 */
 
+struct swe_data;	/* the library state (below in sweph.h), first parameter of swi_ functions */
+
 /*
  * move over from swephexp.h
  */
 
-#define SE_VERSION      "2.10.03" 
+#define SE_VERSION      "3.02.00" 
 
 #define J2000           2451545.0  	/* 2000 January 1.5 */
 #define B1950           2433282.42345905  	/* 1950 January 0.923 */
 #define J1900           2415020.0  	/* 1900 January 0.5 */
 #define B1850           2396758.2035810  	/* 1850 January 16:53 */
+//#define J1800 2378496.5 /* for both swi_epsiln() and swi_precess() */
+//#define J2200 2524593.5
+#define J0000 1721059.5 /* for both swi_epsiln() and swi_precess() */
+#define J4000 3182029.5
 
 #define MPC_CERES       1
 #define MPC_PALLAS      2
@@ -124,6 +130,7 @@
  */
 
 #define PI              M_PI	/* 3.14159265358979323846, math.h */
+#define SEFLG_EPHMASK   (SEFLG_JPLEPH|SEFLG_SWIEPH)  /* ephemeris bits of iflag */
 #define TWOPI           (2.0 * PI)
 
 #define ENDMARK         -99
@@ -171,15 +178,12 @@
 				 * barycentric and heliocentric earth */
 
 #define SEI_FILE_PLANET	  0
-#define SEI_FILE_MOON	  1 
-#define SEI_FILE_MAIN_AST 2
+#define SEI_FILE_MOON	  1    /* no longer used with SE3 */
+#define SEI_FILE_MAIN_AST 2    /* no longer used with SE3 */
 #define SEI_FILE_ANY_AST  3
 #define SEI_FILE_FIXSTAR  4
 #define SEI_FILE_PLMOON   5
 
-#if 0
-#define SEI_FILE_TEST_ENDIAN     (97L * 65536L + 98L * 256L + 99L) /*abc*/
-#endif
 #define SEI_FILE_TEST_ENDIAN     (0x616263L) 	/* abc*/ 
 #define SEI_FILE_BIGENDIAN	0
 #define SEI_FILE_NOREORD	0
@@ -189,7 +193,8 @@
 #define SEI_FILE_NMAXPLAN	50
 #define SEI_FILE_EFPOSBEGIN      500
 
-#define SE_FILE_SUFFIX	"se1"
+#define SE1_FILE_SUFFIX	"se1"
+#define SE3_FILE_SUFFIX	"se3"
 
 #define SEI_NEPHFILES   7
 #define SEI_CURR_FPOS   -1
@@ -203,8 +208,8 @@
  * with Saturn. Accepting a maximum error of 5 degrees, 
  * the ephemeris is good between the following dates:
  */
-/*#define CHIRON_START    1958470.5  	* 1.1.650 old limit until v. 2.00 */
-#define CHIRON_START    1967601.5  	/* 1.1.675 */
+/*#define CHIRON_START    1958470.5  	* 1.1.650 old limit before SE 2.00 */
+#define CHIRON_START    1967601.5  	/* 1.1.675 for SE 2.00 and SE 3.00 */
 #define CHIRON_END      3419437.5  	/* 1.1.4650 */
 
 /* Pholus's orbit is unstable as well, because he sometimes
@@ -212,37 +217,26 @@
  * Accepting a maximum error of 5 degrees,
  * the ephemeris is good after the following date:
  */
-/* #define PHOLUS_START    314845.5  	* 1.1.-3850  old limit until v. 2.00 */
-#define PHOLUS_START    640648.5	/* 1.1.-2958 jul */
+/* #define PHOLUS_START    314845.5  	* 1.1.-3850  old limit until SE 2.00 */
+#define PHOLUS_START    640648.5	/* 1.1.-2958 jul since SE 2.00 */
 #define PHOLUS_END      4390617.5  	/* 1.1.7309 */
 
-#define MOSHPLEPH_START	 625000.5
-#define MOSHPLEPH_END  	2818000.5
+/* Ceres, Pallas, Juno, Vesta: JPL SB441-N16 positions (chopt3 -pa -mpcj)
+ * are in the files seplm78.se3 .. sepl_78.se3 only; the other files
+ * contain older numerical integrations. Start 1 day after 1.1.-7800 jul,
+ * because within 0.5 day of the start of seplm78 the previous file is used.
+ */                                          
+#define MAINAST_START   -1127891.5      /* 2.1.-7800 jul */
+#define MAINAST_END     4789096.5       /* 1.1.8400 greg */
+
 #define MOSHLUEPH_START	 625000.5
 #define MOSHLUEPH_END  	2818000.5
 /*#define MOSHNDEPH_START	-254900.5 */	/* 14 Feb -5410 00:00 ET jul.cal.*/
 /*#define MOSHNDEPH_END  	3697000.5 */	/* 11 Dec 5409 00:00 ET, greg. cal */
 #define MOSHNDEPH_START	-3100015.5	/* 15 Aug -13200 00:00 ET jul.cal.*/
 #define MOSHNDEPH_END  	8000016.5       /* 15 Mar 17191 00:00 ET, greg. cal */
-/*
-#define MOSHPLEPH_START	 -225000.5
-#define MOSHPLEPH_END  	3600000.5
-#define MOSHLUEPH_START	 -225000.5
-#define MOSHLUEPH_END  	3600000.5
-*/
 #define JPL_DE431_START -3027215.5 
 #define JPL_DE431_END    7930192.5
-
-#if FALSE	/*	Alois commented out, not used anywhere  */
-#define JPLEPH_START	 625307.5	/* about -3000 (DE406) */
-#define JPLEPH_END	2816848.5	/* about  3000 (DE406) */
-#define SWIEPH_START	 625614.927151
-#define SWIEPH_END	2813641.5
-#define ALLEPH_START	MOSHPLEPH_START
-#define ALLEPH_END	MOSHPLEPH_END
-#define BEG_YEAR       (-3000)
-#define END_YEAR       3000
-#endif
 
 #define MAXORD          40
 
@@ -263,26 +257,19 @@
 /* #define SUN_EARTH_MRAT  328900.561400           Su/(Ea+Mo) AA 2006 K7 */
 #define SUN_EARTH_MRAT  332946.050895           /* Su / (Ea only) AA 2006 K7 */   
 #define EARTH_MOON_MRAT (1 / 0.0123000383)	/* AA 2006, K7 */
-#if 0
-#define EARTH_MOON_MRAT 81.30056907419062	/* de431 */
-#endif
-#if 0
-#define EARTH_MOON_MRAT 81.30056		/* de406 */
-#endif
 //#define AUNIT       	1.49597870691e+11  	/* au in meters, AA 2006 K6 */
 #define AUNIT       	1.49597870700e+11  	/* au in meters, DE431 */
 #define CLIGHT       	2.99792458e+8   	/* m/s, AA 1996 K6 / DE431 */
-#if 0
-#define HELGRAVCONST    1.32712438e+20		/* G * M(sun), m^3/sec^2, AA 1996 K6 */
-#endif
 #define HELGRAVCONST    1.32712440017987e+20	/* G * M(sun), m^3/sec^2, AA 2006 K6 */
 #define GEOGCONST       3.98600448e+14 		/* G * M(earth) m^3/sec^2, AA 1996 K6 */
 #define KGAUSS		0.01720209895		/* Gaussian gravitational constant K6 */
 #define SUN_RADIUS      (959.63 / 3600 * DEGTORAD)  /*  Meeus germ. p 391 */
-#define EARTH_RADIUS	6378136.6		/* AA 2006 K6 */
-//#define EARTH_OBLATENESS (1.0/ 298.257223563)	/* AA 1998 K13 */
-#define EARTH_OBLATENESS (1.0/ 298.25642)	/* AA 2006 K6 */
-#define EARTH_ROT_SPEED (7.2921151467e-5 * 86400) /* in rad/day, expl. suppl., p 162 */
+/* Earth ellipsoid of the observer: WGS84, as GPS coordinates and JPL
+ * Horizons (27-nov-2026); until then a = 6378136.6 m, 1/f = 298.25642
+ * (AA 2006 K6), with the observer 0.40 - 0.46 m closer to the centre */
+#define EARTH_RADIUS	6378137.0		/* WGS84 */
+#define EARTH_OBLATENESS (1.0/ 298.257223563)	/* WGS84 */
+#define EARTH_ROT_SPEED (7.2921151467e-5 * 86400) /* sidereal in rad/day, expl. suppl., p 162 */
 
 #define LIGHTTIME_AUNIT  (499.0047838362/3600.0/24.0) 	/* 8.3167 minutes (days) */
 #define PARSEC_TO_AUNIT  206264.8062471         /* 648000/PI, according to IAU Resolution B2, 2016 */
@@ -297,9 +284,10 @@
 #define KM_S_TO_AU_CTY	 21.095			/* km/s to AU/century */
 #define MOON_SPEED_INTV  0.00005 		/* 4.32 seconds (in days) */
 #define PLAN_SPEED_INTV  0.0001 	        /* 8.64 seconds (in days) */
+#define LT_SPEED_INTV    0.001             /* change of light-time for apparent speeds (until 2026: 1 day) */
 #define MEAN_NODE_SPEED_INTV  0.001		
 #define NODE_CALC_INTV  0.0001		
-#define NODE_CALC_INTV_MOSH   0.1		
+//#define NODE_CALC_INTV_MOSH   0.1		
 #define NUT_SPEED_INTV   0.0001
 #define DEFL_SPEED_INTV  0.0000005
 
@@ -355,26 +343,26 @@ static const struct aya_init ayanamsa[SE_NSIDM_PREDEF] = {
      "The S.V.P. is the Sidereal longitude of the Vernal Equinox (the
      Tropical zero-point) in the Fagan-Bradley school of Western Sidereal
      astrology. It was determined empirically, its mean value being defined
-     as 335°57'28".64 for the epoch 1950.0."
+     as 335d57'28".64 for the epoch 1950.0."
      Fagan/Firebrace, "Primer of Sidereal Astrology", p. 13:
      "It was during 1957 that Garth Allen .... experimenting ... But when
      progressed for the dates of the calamities, all were found by him to be 
-     slightly out, the mean error being equivalent to an increase of 0°06'05"
+     slightly out, the mean error being equivalent to an increase of 0d06'05"
      in the then-adopted sidereal longitude of the vernal point, determined
-     from Spica in 29 Virgo (i.e. 29°06'05" Virgo; D.K.), and the proper motion
+     from Spica in 29 Virgo (i.e. 29d06'05" Virgo; D.K.), and the proper motion
      having been allowed for. In short, for the epoch 1950.0 he proposed as the 
-     mean longitude of the vernal point 335°57'28.64", proper motion being 
+     mean longitude of the vernal point 335d57'28.64", proper motion being 
      disregarded."
      If "1950.0" means the standard epoch B1950 = JD 2433282.423, and based 
      on the then-used precession model of Newcomb, this ayanamsha leads to 
-     a true position of 29°06'05.965" Virgo, based on Hipparcos position of 
+     a true position of 29d06'05.965" Virgo, based on Hipparcos position of 
      the star. */
 {2433282.42346, 24.042044444, FALSE, SEMOD_PREC_NEWCOMB}, // 0: Fagan/Bradley
 /*************************/
 /* 1: Standard Lahiri 
      according to program NOVA by Robert Hand: 
      {J1900, 360 - 337.53953},   
-     This corresponds to an ayanamsha 22°27'37.69 as given in
+     This corresponds to an ayanamsha 22d27'37.69 as given in
      Indian Ephemeris and Nautical Almanac" 1965, p. 459.
      Note, however, this value should only with a precession formula 
      where T is measured in tropical centuries. Swiss Ephemeris always
@@ -423,7 +411,7 @@ static const struct aya_init ayanamsa[SE_NSIDM_PREDEF] = {
 /*************************/
 /* 6: Djwhal Khool (Graham Dawson), 
      "Channeled" information: Aquarius ingress of VP on 1 July 2117
-     See Philipp Lindsay, “The Beginning of the Age of Aquarius: 2,117 A.D.”,
+     See Philipp Lindsay, "The Beginning of the Age of Aquarius: 2,117 A.D.",
      http://esotericastrologer.org/newsletters/the-age-of-aquarius-ray-and-zodiac-cycles/ */
 /*************************/
 {J1900, 360 - 333.0369024, FALSE, 0}, // 6: Djwhal Khool
@@ -431,13 +419,13 @@ static const struct aya_init ayanamsa[SE_NSIDM_PREDEF] = {
      This ayanamsha seems to be wrong.
      Swami Sri Yukteswar, "The Holy Science", 1920 (1949, 1957 and 1977, 
      partly revised), Yogoda Satsanga Society of India.
-     Ayanamsha on the spring equinox 1893 was 20°54'36" (1894 according to 
+     Ayanamsha on the spring equinox 1893 was 20d54'36" (1894 according to 
      the revised edition of 1977) At the same time he believed that this was the
      distance of the spring equinox from the star Revati, which he put at the
      initial point of Aries.  Unfortunately, this is wrong, because on that date
-     Revati was actually 18°23' away from the vernal point. The error is
+     Revati was actually 18d23' away from the vernal point. The error is
      explained from the fact that Yukteshwar used the zero ayanamsha year 499 CE
-     and an inaccurate Suryasiddhantic precession rate of 360°/24'000 years = 54
+     and an inaccurate Suryasiddhantic precession rate of 360 deg/24'000 years = 54
      arcsec/year. It is obvious that Yukteshwar actually intended an ayanamsha
      that starts at the star Revati.  */
 {J1900, 360 - 338.917778, FALSE, -1},  // 7: Shri Yukteshwar
@@ -445,17 +433,17 @@ static const struct aya_init ayanamsa[SE_NSIDM_PREDEF] = {
 /*************************/
 /* 8: J.N. Bhasin; (David Cochrane) 
      We don't have any sources or detailed information about this ayanamsha. */
-{J1900, 360 - 338.634444, FALSE, -1}, // Bhasin
+{J1900, 360 - 338.634444, FALSE, -1}, // 8: Bhasin
 /*************************/
 /* 14 Sept. 2018: the following three ayanamshas have been wrong for
    many years */
 /* 9 - 11: Babylonian, Kugler */
-{1684532.5, -5.66667, TRUE, -1},     /*  9: Babylonian, Kugler 1 */
-{1684532.5, -4.26667, TRUE, -1},     /* 10: Babylonian, Kugler 2 */
-{1684532.5, -3.41667, TRUE, -1},     /* 11: Babylonian, Kugler 3 */
+{1684532.5, -5.66667, TRUE, -1},     //  9: Babylonian, Kugler 1
+{1684532.5, -4.26667, TRUE, -1},     // 10: Babylonian, Kugler 2
+{1684532.5, -3.41667, TRUE, -1},     // 11: Babylonian, Kugler 3 
 /*************************/
 /* 12: Babylonian, Huber 
-      P. Huber, "Über den Nullpunkt der babylonischen Ekliptik", in: Centaurus
+      P. Huber, "Ueber den Nullpunkt der babylonischen Ekliptik", in: Centaurus
       1958, 5, p. 192-208. 
       This ayanamsha had a wrong initial value until 14 Sept. 2018. */
 {1684532.5, -4.46667, TRUE, -1},     // 12: Baylonian, Huber 
@@ -464,7 +452,7 @@ static const struct aya_init ayanamsa[SE_NSIDM_PREDEF] = {
 {1673941, -5.079167, TRUE, -1},      // 13: Babylonian, Mercier
 /*************************/
 /* 14: t0 is defined by Aldebaran at 15 Taurus in year -100 */
-{1684532.5, -4.44138598, TRUE, 0},  
+{1684532.5, -4.44138598, TRUE, 0},  // 14: Babylonian/Aldebaran = 15 Tau
 /*************************/
 /* 15: Hipparchos */
 {1674484.0, -9.33333, TRUE, -1},       // 15: Hipparchos
@@ -476,46 +464,46 @@ static const struct aya_init ayanamsa[SE_NSIDM_PREDEF] = {
 {0, 0, FALSE, 0},                    // 17: Galactic Center at 0 Sagittarius 
 /*************************/
 /* 18: J2000 */
-{J2000, 0, FALSE, 0},	             /* 18: J2000 */
+{J2000, 0, FALSE, 0},	             // 18: J2000
 /*************************/
 /* 19: J1900 */
-{J1900, 0, FALSE, 0},	             /* 19: J1900 */
+{J1900, 0, FALSE, 0},	             // 19: J1900
 /*************************/
 /* 20: B1950 */
-{B1950, 0, FALSE, 0},	             /* 20: B1950 */
+{B1950, 0, FALSE, 0},	             // 20: B1950
 /*************************/
 /* 21: Suryasiddhanta, assuming ingress of mean Sun into Aries at point of mean
       equinox of date on 21.3.499, near noon, Ujjain (75.7684565 E) 
       = 7:30:31.57 UT = 12:33:36 LMT*/
-{1903396.8128654, 0, TRUE, 0},	     // 21: 
+{1903396.8128654, 0, TRUE, 0},	     // 21: Suryasiddhanta
 /*************************/
 /* 22: Suryasiddhanta, assuming ingress of mean Sun into Aries at true position
       of mean Sun at same epoch */
-{1903396.8128654,-0.21463395, TRUE, 0}, // 22: 
+{1903396.8128654,-0.21463395, TRUE, 0}, // 22: Suryasiddhanta, mean Sun
 /*************************/
 /* 23: Aryabhata, same date, but UT 6:56:55.57 analogous to 21 */
-{1903396.7895321, 0, TRUE, 0},	     // 23: 
+{1903396.7895321, 0, TRUE, 0},	     // 23: Aryabhata
 /*************************/
 /* 24: Aryabhata, analogous 22 */
-{1903396.7895321,-0.23763238, TRUE, 0}, // 24: 
+{1903396.7895321,-0.23763238, TRUE, 0}, // 24: Aryabhata, mean Sun
 /*************************/
-/* 25: Suryasiddhanta, Revati/zePsc at polar long. 359°50'*/
-{1903396.8128654,-0.79167046, TRUE, 0}, // 25: 
+/* 25: Suryasiddhanta, Revati/zePsc at polar long. 359d50'*/
+{1903396.8128654,-0.79167046, TRUE, 0}, // 25: SS Revati
 /*************************/
-/* 26: Suryasiddhanta, Citra/Spica at polar long. 180° */
-{1903396.8128654, 2.11070444, TRUE, 0}, // 26: 
+/* 26: Suryasiddhanta, Citra/Spica at polar long. 180 deg */
+{1903396.8128654, 2.11070444, TRUE, 0}, // 26: SS Citra
 /*************************/
 /* 27: True Citra (Spica exactly at 0 Libra) */
 {0, 0, FALSE, 0},	             // 27: True Citra 
 /*************************/
-/* 28: True Revati (zeta Psc exactly at 29°50' Pisces) */
+/* 28: True Revati (zeta Psc exactly at 29d50' Pisces) */
 {0, 0, FALSE, 0},	             // 28: True Revati 
 /*************************/
 /* 29: True Pushya (delta Cnc exactly a 16 Cancer */
 {0, 0, FALSE, 0},		     // 29: True Pushya 
 /*************************/
 /* 30: R. Gil Brand; Galactic Center at golden section between 0 Sco and 0 Aqu;
-      note: 0° Aqu/Leo is the symmetric axis of rulerships */
+      note: 0 deg Aqu/Leo is the symmetric axis of rulerships */
 {0, 0, FALSE, 0},                    // 30: Gil Brand
 /*************************/
 /* 31: Galactic Equator IAU 1958, i.e. galactic/ecliptic intersection point
@@ -523,8 +511,8 @@ static const struct aya_init ayanamsa[SE_NSIDM_PREDEF] = {
 {0, 0, FALSE, 0},	             // 31: GE IAU 1958
 /*************************/
 /* 32: Galactic Equator True, i.e. galactic/ecliptic intersection point based
-     on the galactic pole as given in: Liu/Zhu/Zhang, „Reconsidering the
-     galactic coordinate system“, A & A No. AA2010, Oct. 2010 */
+     on the galactic pole as given in: Liu/Zhu/Zhang, "Reconsidering the
+     galactic coordinate system", A & A No. AA2010, Oct. 2010 */
 {0, 0, FALSE, 0},	             // 32: GE true
 /*************************/
 /* 33: Galactic Equator Mula, i.e. galactic/ecliptic intersection point in the
@@ -559,17 +547,17 @@ static const struct aya_init ayanamsa[SE_NSIDM_PREDEF] = {
 {0, 0, FALSE, 0},                    // 40: Cochrane 
 /*************************/
 /* 41: "Galactic Equatorial" (N.A. Fiorenza) */
-{2451544.5, 25.0, TRUE, 0},          // 41: N.A. Fiorenza */
+{2451544.5, 25.0, TRUE, 0},          // 41: N.A. Fiorenza 
 /*************************/
 /* 42: Vettius Valens (Moon; derived from Holden 1995 p. 12 for epoch of Valens
       1 Jan. 150 CE julian) */
 {1775845.5, -2.9422, TRUE, -1},      // 42: Vettius Valens
 /*************************/
 /* 43: Lahiri (1940), book "Panchanga darpan": 
-      22°26'45".50 + 50".25748T + 0".00011115T^2 */
+      22d26'45".50 + 50".25748T + 0".00011115T^2 */
 {J1900, 22.44597222, FALSE, SEMOD_PREC_NEWCOMB}, // 43: Lahiri (1940)
 /*************************/
-/* 44: Lahiri (VP285), mean sun at 360° in 285CE; epoch for mean sun at 0 acc.
+/* 44: Lahiri (VP285), mean sun at 360 deg in 285CE; epoch for mean sun at 0 acc.
       to Simon 1994, corrected for Vondrak precession 
       (Preface to Lahiri's "Indian Ephemeris" 1980) */
 {1825235.2458513028, 0.0, FALSE, 0}, // 44: Lahiri VP285 (1980)
@@ -663,8 +651,8 @@ struct plan_data {
 #define STR             4.8481368110953599359e-6 /* radians per arc second */
 
 /* moon, s. moshmoon.c */
-extern int swi_mean_node(double jd, double *x, char *serr);
-extern int swi_mean_apog(double jd, double *x, char *serr);
+extern int swi_mean_node(struct swe_data *swed, double jd, int32 iflag, double *x, char *serr);
+extern int swi_mean_apog(struct swe_data *swed, double jd, int32 iflag, double *x, char *serr);
 extern int swi_moshmoon(double tjd, AS_BOOL do_save, double *xpm, char *serr) ;
 extern int swi_moshmoon2(double jd, double *x);
 extern int swi_intp_apsides(double J, double *pol, int ipli);
@@ -672,19 +660,22 @@ extern int swi_intp_apsides(double J, double *pol, int ipli);
 /* planets, s. moshplan.c */
 extern int swi_moshplan(double tjd, int ipli, AS_BOOL do_save, double *xpret, double *xeret, char *serr);
 extern int swi_moshplan2(double J, int iplm, double *pobj);
-extern int swi_osc_el_plan(double tjd, double *xp, int ipl, int ipli, double *xearth, double *xsun, char *serr);
-extern FILE *swi_fopen(int ifno, char *fname, char *ephepath, char *serr);
-extern int32 swi_init_swed_if_start(void);
-extern int32 swi_set_tid_acc(double tjd_ut, int32 iflag, int32 denum, char *serr);
-extern int32 swi_get_tid_acc(double tjd_ut, int32 iflag, int32 denum, int32 *denumret, double *tid_acc, char *serr);
+extern int swi_osc_el_plan(struct swe_data *swed, double tjd, double *xp, int ipl, int ipli, double *xearth, double *xsun, char *serr);
+extern FILE *swi_fopen(struct swe_data *swed, int ifno, char *fname, char *ephepath, char *serr);
+extern FILE *swi_fopen_embedded(struct swe_data *swed, int ifno, char *fname, char *ephepath, char *serr);
+extern void swi_choose_ephe_path(const char *path, char *s);
+extern int32 swi_init_swed_if_start(struct swe_data *swed);
+extern int32 swi_set_tid_acc(struct swe_data *swed, double tjd_ut, int32 iflag, int32 denum, char *serr);
+extern int32 swi_get_tid_acc(struct swe_data *swed, double tjd_ut, int32 iflag, int32 denum, int32 *denumret, double *tid_acc, char *serr);
 
-extern int32 swi_get_ayanamsa_ex(double tjd_et, int32 iflag, double *daya, char *serr);
+extern int32 swi_get_ayanamsa_ex(struct swe_data *swed, double tjd_et, int32 iflag, double *daya, char *serr);
 extern int32 swi_get_ayanamsa_ex_ut(double tjd_ut, int32 iflag, double *daya, char *serr);
-extern int32 swi_get_ayanamsa_with_speed(double tjd_et, int32 iflag, double *daya, char *serr);
+extern int32 swi_get_ayanamsa_with_speed(struct swe_data *swed, double tjd_et, int32 iflag, double *daya, char *serr);
 
 extern double swi_armc_to_mc(double armc, double eps);
+extern double swi_calc_astronomical_refr(double inalt, double atpress, double attemp);  // Sinclair, swecl.c
 
-extern int32 swi_get_denum(int32 ipli, int32 iflag);
+extern int32 swi_get_denum(struct swe_data *swed, int32 ipli, int32 iflag);
 
 
 /* nutation */
@@ -714,9 +705,13 @@ struct file_data {
   FILE *fptr;		/* ephemeris file pointer */
   double tfstart;       /* file may be used from this date */
   double tfend;         /*      through this date          */
+  double tnom0;         /* dates this open file serves, [tnom0, tnom1):  */
+  double tnom1;         /* its nominal range, with the first-day rule    */
   int32 iflg; 		/* byte reorder flag and little/bigendian flag */
   short npl;		/* how many planets in file */
   int ipl[SEI_FILE_NMAXPLAN];	/* planet numbers */
+  uint64_t offset;	// offset of file inside zip archive
+  uint64_t length;	// length of file inside zip archive
 };
  
 struct gen_const {
@@ -741,25 +736,19 @@ struct save_positions {
   double xsaves[24];    
 };
 
-struct node_data {
-  /* result of most recent data evaluation for this body: */
-  double teval;		/* time for which last computation was made */
-  int32 iephe;            /* which ephemeris was used */
-  double x[6];		/* position and speed vectors equatorial J2000 */
-  int32 xflgs;		/* hel., light-time, aberr., prec. flags etc. */
-  double xreturn[24];   /* return positions: 
-			 * xreturn+0	ecliptic polar coordinates
-			 * xreturn+6	ecliptic cartesian coordinates
-			 * xreturn+12	equatorial polar coordinates
-			 * xreturn+18	equatorial cartesian coordinates
-			 */
-};
-
 struct topo_data {
   double geolon, geolat, geoalt;
   double teval;
   double tjd_ut;
   double xobs[6];
+};
+
+/* the geographic position of the caller, kept by the functions that compute
+ * for a place of their own (eclipses, occultations, rise and set, Gauquelin
+ * sectors, heliacal events; since 3.01.00), see swi_topo_save() */
+struct topo_save {
+  double geolon, geolat, geoalt;
+  AS_BOOL is_set;
 };
 
 struct sid_data {
@@ -776,7 +765,45 @@ struct fixed_star {
   char starbayer[SWI_STAR_LENGTH + 1];
   char starno[10];
   double epoch, ra, de, ramot, demot, radvel, parall, mag;
+  int recno;   // number of the record in the star file: the first of equal keys is found
 };
+
+// the built-in stars: the data records of sefstars.txt, parsed, in file
+// order (sefstars_dat.c, made by mkbuiltin; since 3.02)
+extern const struct fixed_star swi_builtin_stars[];
+extern const int swi_builtin_nstars;
+// parses one data record of the star file (for mkbuiltin)
+extern int32 swi_fixstar_parse_record(struct swe_data *swed, char *srecord, struct fixed_star *stardata, char *serr);
+
+// fictitious bodies of seorbel.txt, parsed (since 3.02): the records of the
+// file in file order; the elements with their t terms as tokens, evaluated
+// as check_t_terms() did until 3.01, so the results stay the same
+#define SWI_FICT_NTOK 16  // tokens per field; the file of the distribution needs at most 5
+struct fict_token {
+  char kind;    // '+' '-' sign of a term, 'N' factor val, 'T' factor T^val, 'X' factor without effect, 'E' end
+  double val;
+};
+struct fict_expr {
+  int has_terms;  // the field contains + or -
+  int ntok;       // number of tokens; without 'E' at the end the field is invalid
+  struct fict_token tok[SWI_FICT_NTOK];
+};
+struct fict_body {
+  int iline;      // line number in seorbel.txt (for messages)
+  int nfields;    // number of fields; below 9 the line is invalid
+  int epoch_ok;   // FALSE: invalid epoch
+  double tjd0;    // epoch
+  int equinox;    // 0 tequ, 1 equinox of date (jdate), -1 invalid
+  double tequ;
+  struct fict_expr el[6];  // mean anomaly, semi-axis, eccentricity, arg. of perihelion, node, inclination
+  char name[AS_MAXCH];
+  int geo;        // "geo" in the 10th field
+};
+extern const struct fict_body swi_builtin_fict[];   // seorbel_dat.c, made by mkbuiltin
+extern const int swi_builtin_nfict;
+extern const int swi_builtin_fict_lastline;
+extern int swi_fict_parse_file(FILE *fp, struct fict_body **pbody, int *pn, int *plastline);
+extern void swi_fict_free(struct swe_data *swed);
 
 /* dpsi and deps loaded for 100 years after 1962 */
 #define SWE_DATA_DPSI_DEPS  36525   
@@ -788,6 +815,54 @@ struct interpol {
 };
 
 /* if this is changed, then also update initialisation in sweph.c */
+/* the open JPL file and its data, defined in swejpl.c */
+struct jpl_save;
+
+/* space for the Delta T table of swephlib.c (TABSIZ_SPACE there, checked
+ * at compile time) with the values of swe_deltat.txt */
+#define SWI_DT_TABSPACE 1000
+
+/* cache of sidt_lterm_offset() (swephlib.c), [0] 1 Jan 1850, [1] 1 Jan 2050:
+ * the offset ofs is valid for Delta T dt and the precession models */
+struct sidt_offset_cache {
+  AS_BOOL valid[2];
+  double dt[2], ofs[2];
+  int prec[2], prec_short[2];
+};
+
+/* cache of the last precession matrices of precess_3() (swephlib.c) */
+#define PMAT_NCACHE 8
+struct pmat_cache_entry {
+  double J;
+  int prec_meth;	/* 0 = empty */
+  int jplhor;
+  double pmat[9];
+};
+
+/* the star of the last call of each fixed-star function (swefixstar.c):
+ * search name and parsed data (since 3.02 also of swe_fixstar() and
+ * swe_fixstar_mag(), which kept the record of the star file until 3.01) */
+struct fixstar_cache {
+  char fs2_name[AS_MAXCH];
+  struct fixed_star fs2_data;
+  char fs2mag_name[AS_MAXCH];
+  struct fixed_star fs2mag_data;
+  char fs_name[AS_MAXCH];
+  struct fixed_star fs_data;  // since 3.02 the parsed data, not the record
+  char fsmag_name[AS_MAXCH];
+  struct fixed_star fsmag_data;
+};
+
+/* caches of swehel.c; each is keyed only on the arguments named here */
+struct heliacal_cache {
+  char fixstar_mag_star[AS_MAXCH];  // call_swe_fixstar_mag(): star name
+  double fixstar_mag;               //   and its magnitude
+  double sunra_tjd, sunra;          // SunRA(): date and RA of the Sun
+  double koz_alts, koz_sunra, koz;  // kOZ(): AltS, sunra and result
+  double ka_alts, ka_sunra, ka;     // ka(): AltS, sunra and result
+  double deltam_alts, deltam_alto, deltam_sunra, deltam;  // Deltam(): AltS, AltO, sunra and result
+};
+
 struct swe_data {
   AS_BOOL ephe_path_is_set;
   AS_BOOL jpl_file_is_open;
@@ -827,11 +902,7 @@ struct swe_data {
   struct file_data fidat[SEI_NEPHFILES];
   struct gen_const gcdat;
   struct plan_data pldat[SEI_NPLANETS];
-#if 0
-  struct node_data nddat[SEI_NNODE_ETC];
-#else
   struct plan_data nddat[SEI_NNODE_ETC];
-#endif
   struct save_positions savedat[SE_NPLANETS+1];
   struct epsilon oec;
   struct epsilon oec2000;
@@ -844,6 +915,64 @@ struct swe_data {
   AS_BOOL n_fixstars_named;  // number of fixed stars with tradtional name
   AS_BOOL n_fixstars_records;// number of fixed stars records in fixed_stars
   struct fixed_star *fixed_stars;
+  double lapse_rate;   // lapse rate for refraction, swe_set_lapse_rate() (swecl.c)
+  double saved_sundec; // Sun declination of the last Sunshine houses call, swe_houses_armc_ex2() (swehouse.c)
+  struct heliacal_cache helc;  // caches of swehel.c
+  double tjd_calc;            // date of the current swe_calc() call, for the file choice in sweph() (sweph.c)
+  AS_BOOL have_tjd_calc;      //   TRUE during a swe_calc() call
+  FILE *builtin_fp[2];        // without fmemopen(): temporary copies of the built-in files, 0 = sepl_18, 1 = sepl_12 (sweph.c)
+  AS_BOOL prec_orig_active;   // SE_SIDBIT_PREC_ORIG has replaced the precession and nutation models, swe_set_sid_mode() (sweph.c)
+  int32 prec_orig_saved[3];   //   the replaced models
+  int32 ecl_hor_save;        // SEFLG_JPLHOR(_APPROX) of the last obliquity, -1 = none, swi_check_ecliptic() (sweph.c)
+  int32 nut_hor_save;        // SEFLG_JPLHOR(_APPROX) of the last nutation, -1 = none, swi_check_nutation() (sweph.c)
+  int32 nutflag;             // iflag of the last nutation, swi_check_nutation() (sweph.c)
+  AS_BOOL tid_acc_by_astro_models; // tid_acc set by swe_set_astro_models() for a version before 2.00 (swephlib.c)
+  struct sidt_offset_cache sidtofs; // offsets of the long-term sidereal time, sidt_lterm_offset() (swephlib.c)
+  struct pmat_cache_entry pmat_cache[PMAT_NCACHE]; // precession matrices, precess_3() (swephlib.c)
+  int pmat_cache_next;        //   next entry to be replaced
+  struct jpl_save *js;        // the open JPL file and its data (swejpl.c)
+  struct fixstar_cache fsc;   // the star of the last call of each fixed-star function (sweph.c)
+  double dt[SWI_DT_TABSPACE]; // Delta T table from 1620 with the values of swe_deltat.txt, init_dt() (swephlib.c)
+  AS_BOOL fixstar_builtin;   // the fixed stars come from the built-in array swi_builtin_stars[] (no star file found; since 3.02)
+  int fict_state;            // fictitious bodies: 0 not yet searched, 1 seorbel.txt read into fict (malloc), 2 built-in swi_builtin_fict[] (since 3.02)
+  struct fict_body *fict;    //   the bodies, nfict of them, last data line fict_lastline
+  int nfict, fict_lastline;
 };
 
+/* The public functions that use the state have a context version
+ * swe_ctx_X(ctx, ...) with the state as first parameter, exported in
+ * swephexp.h (since 3.01.00); swe_X(...) calls swe_ctx_X(&swed, ...). */
+
 extern TLS struct swe_data swed;
+
+/* defined in sweph.c, used also in swefixstar.c (static until 3.01) */
+#ifdef _MSC_VER
+#  define CMP_CALL_CONV __cdecl
+#else
+#  define CMP_CALL_CONV
+#endif
+#define DO_SAVE			TRUE
+#define NO_SAVE			FALSE
+extern int32 swi_swecalc(struct swe_data *swed, double tjd, int ipl, int32 iplmoon, int32 iflag, double *x, char *serr);
+extern int swi_main_planet_bary(struct swe_data *swed, double tjd, int ipli, int32 epheflag, int32 iflag,
+		AS_BOOL do_save, double *xp, double *xe, double *xs, double *xm, char *serr);
+extern void swi_free_planets(struct swe_data *swed);
+extern void swi_swed_fclose(struct swe_data *swed, int ifno);
+extern void swi_aberr_light_ex(double *xx, double *xe, double *xe_dt, double dt, int32 iflag);
+extern void swi_ecl_speed_obliquity_rate(struct swe_data *swed, double *x, struct epsilon *oe, int32 iflag);
+extern int swi_sweplan(struct swe_data *swed, double tjd, int ipli, int ifno, int32 iflag, AS_BOOL do_save,
+		   double *xpret, double *xperet, double *xpsret, double *xpmret,
+		   char *serr);
+extern int swi_app_pos_etc_plan(struct swe_data *swed, int ipli, int iplmoon, int32 iflag, char *serr);
+extern int swi_app_pos_etc_plan_osc(struct swe_data *swed, int ipl, int ipli, int32 iflag, char *serr);
+extern int swi_app_pos_etc_sun(struct swe_data *swed, int32 iflag, char *serr);
+extern int swi_app_pos_etc_moon(struct swe_data *swed, int32 iflag, char *serr);
+extern int swi_app_pos_etc_sbar(struct swe_data *swed, int32 iflag, char *serr);
+extern int swi_app_pos_etc_mean(struct swe_data *swed, int ipl, int32 iflag, char *serr);
+extern void swi_equ_speed_obliquity_rate(struct swe_data *swed, double *x, struct epsilon *oe, int32 iflag);
+extern int swi_sweph(struct swe_data *swed, double tjd, int ipli, int ifno, int32 iflag, double *xsunb, AS_BOOL do_save, double *xpret, char *serr);
+extern void swi_embofs(double *xemb, double *xmoon);
+extern void swi_builtin_fclose_all(struct swe_data *swed);
+extern void swi_body_name_for_msg(int ibdy, char *s);
+extern char *swi_jd_and_date(struct swe_data *swed, double tjd, char *s);
+extern void swi_calc_epsilon(struct swe_data *swed, double tjd, int32 iflag, struct epsilon *e);
