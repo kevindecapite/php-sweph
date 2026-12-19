@@ -227,11 +227,27 @@ event-time arrays.
 The extension includes 90 PHPT regression tests, covering existing
 functionality and the additional compatibility and safety checks.
 
-The development build has passed all 90 tests on macOS ARM64
-with PHP 8.6.1.
+All 90 PHPT regression tests passed on the following platforms:
 
-Additional PHP versions and Linux architectures must be validated
-separately before release.
+| Platform | PHP | Result |
+| --- | --- | --- |
+| macOS ARM64 (Homebrew) | 8.6.1 | 90/90 PASS |
+| Debian 13 ARM64 | 8.6.0 | 90/90 PASS |
+| Debian 13 AMD64 (Plesk) | 8.6.1 | 90/90 PASS |
+
+The GitHub Actions test matrix also passed for all supported PHP
+versions: 7.4 and 8.0 through 8.6 (workflow run #11, commit a0307b7).
+
+Numerical validation on Debian ARM64 and AMD64 covered 112 reference
+records, including tropical and True Citra sidereal calculations.
+
+All 672 numerical result values were identical between native C and
+PHP on each tested Linux architecture.
+
+The comparison between ARM64 and AMD64 also produced identical
+results for all 672 numerical values.
+
+These results apply to the tested reference cases and platforms.
 
 The full upstream Swiss Ephemeris test suite has different data
 requirements and is not equivalent to the php-sweph regression suite.

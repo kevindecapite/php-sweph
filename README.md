@@ -20,7 +20,8 @@ This is the new home for this extension where it will be maintained indefinitely
 
 ## Compatibility
 
-Previous releases of this extension have been tested with PHP versions:
+The Swiss Ephemeris 3.02.00 integration has passed GitHub Actions tests
+with the following PHP versions:
 
 - 7.4
 - 8.0
@@ -29,10 +30,15 @@ Previous releases of this extension have been tested with PHP versions:
 - 8.3
 - 8.4
 - 8.5
+- 8.6
 
-The Swiss Ephemeris 3.02.00 integration has been tested with PHP 8.6.1 on macOS ARM64.
+Additionally, all 90 regression tests passed on:
 
-All 90 regression tests passed. Validation on other platforms and PHP versions is pending.
+| Platform | PHP |
+| --- | --- |
+| macOS ARM64 (Homebrew) | 8.6.1 |
+| Debian 13 ARM64 | 8.6.0 |
+| Debian 13 AMD64 (Plesk) | 8.6.1 |
 
 ## Swiss Ephemeris 3.02.00
 
@@ -61,6 +67,16 @@ Follow the steps to build the latest version of this extension.
 Make sure the PHP development tools matching your installed PHP version are available.
 
 For production use, select a stable release from the [Releases](https://github.com/kevindecapite/php-sweph/releases) page.
+
+To install a specific release, use its tag with the `-b` option when cloning the repository.
+
+For example:
+
+```
+git clone -b 4.0.11 https://github.com/kevindecapite/php-sweph.git
+```
+
+Replace `4.0.11` with the desired release tag. This example refers to the earlier Swiss Ephemeris 2.10.03 release.
 
 _If you are on a Mac and use or want to use Homebrew, please see:_
 [Installation on macOS Big Sur](https://github.com/kevindecapite/php-sweph/wiki/Install-on-macOS-Big-Sur)
